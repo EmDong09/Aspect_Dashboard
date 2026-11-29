@@ -291,7 +291,7 @@
         <button type="button" class="btn btn-secondary" data-action="export-csv">${ic('download', 14)} Export CSV</button>
       </header>
       <div class="filters">
-        <label class="search lg">${ic('search', 16)}<input id="runs-q" data-bind="runsView.q" data-live value="${esc(v.q)}" placeholder="Search by file name or skill" aria-label="Search by file name or skill" autocomplete="off"></label>
+        <label class="search lg">${ic('search', 16)}<input id="runs-q" data-bind="runsView.q" data-live value="${esc(v.q)}" placeholder="Search by name or skill" aria-label="Search by name or skill" autocomplete="off"></label>
         ${dropdown('runs-skill', 'Skill: ' + v.skill, `<div class="menu-list">${singleMenu('runsView.skill', ['All'].concat(allSkillNames()), v.skill)}</div>`)}
         ${dropdown('runs-level', 'Level: ' + v.level, singleMenu('runsView.level', ['All'].concat(D.levels), v.level))}
         ${dropdown('runs-quality', 'Quality: ' + v.quality, singleMenu('runsView.quality', ['Any', 'Best only', 'Passed completion', 'Failed completion'], v.quality))}
@@ -349,7 +349,7 @@
     return `<header class="page-header"><h1 class="page-title">Video archive</h1><span class="spacer"></span>
         <div class="header-actions">
           <a class="ghost-btn" href="#/deleted">${ic('trash', 16)} View recently deleted</a>
-          <label class="search">${ic('search', 16)}<input id="archive-q" data-bind="archive.q" data-live value="${esc(v.q)}" placeholder="Search by file name" aria-label="Search videos by file name" autocomplete="off"></label>
+          <label class="search">${ic('search', 16)}<input id="archive-q" data-bind="archive.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search videos by name" autocomplete="off"></label>
         </div></header>
       <div class="filters">
         ${dropdown('archive-skill', skillFilterLabel(v.skills), skillsMultiMenu('archive'), { width: 206 })}
@@ -374,7 +374,7 @@
         <div class="title-stack"><a class="back-link" href="#/archive">${ic('arrowL', 14)} Back</a><h1 class="page-title">Recently deleted</h1></div>
         <span class="spacer"></span>
         <div class="header-actions">
-          <label class="search">${ic('search', 16)}<input id="deleted-q" data-bind="deleted.q" data-live value="${esc(v.q)}" placeholder="Search by file name" aria-label="Search deleted videos by file name" autocomplete="off"></label>
+          <label class="search">${ic('search', 16)}<input id="deleted-q" data-bind="deleted.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search deleted videos by name" autocomplete="off"></label>
           <button type="button" class="btn btn-danger-outline" data-action="delete-all" ${total ? '' : 'disabled'}>${ic('trash', 16)} Delete all</button>
         </div></header>
       <div class="filters">
