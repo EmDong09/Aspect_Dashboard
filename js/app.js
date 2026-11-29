@@ -25,6 +25,7 @@
     archive: { q: '', skills: [], level: 'All', bestOnly: false, page: 1, skillSearch: '' },
     deleted: { q: '', skills: [], level: 'All', skillSearch: '' },
     skillsEdit: null,
+    skillsView: { q: '' },
     upload: freshUpload(),
     openMenu: null,
     confirm: null,
@@ -302,7 +303,7 @@
     const q = v.q.trim().toLowerCase();
     const base = scope === 'deleted' ? deletedRuns() : activeRuns();
     return base.filter(r =>
-      (!q || r.file.toLowerCase().includes(q) || r.prompt.toLowerCase().includes(q) || skillLabel(r).toLowerCase().includes(q)) &&
+      (!q || r.file.toLowerCase().includes(q)) &&
       (!v.skills.length || r.skills.some(s => v.skills.includes(s))) &&
       (v.level === 'All' || r.level === v.level) &&
       (!v.bestOnly || r.best)
@@ -336,7 +337,7 @@
     return `<header class="page-header"><h1 class="page-title">Video archive</h1><span class="spacer"></span>
         <div class="header-actions">
           <a class="ghost-btn" href="#/deleted">${ic('trash', 16)} View recently deleted</a>
-          <label class="search">${ic('search', 16)}<input id="archive-q" data-bind="archive.q" data-live value="${esc(v.q)}" placeholder="Search videos or prompts" aria-label="Search videos or prompts" autocomplete="off"></label>
+          <label class="search">${ic('search', 16)}<input id="archive-q" data-bind="archive.q" data-live value="${esc(v.q)}" placeholder="Search by file name" aria-label="Search videos by file name" autocomplete="off"></label>
         </div></header>
       <div class="filters">
         ${dropdown('archive-skill', skillFilterLabel(v.skills), skillsMultiMenu('archive'), { width: 206 })}
@@ -345,7 +346,7 @@
         ${filtersActive(v) ? `<button type="button" class="link-btn" data-action="clear-filters" data-scope="archive">Clear filters</button>` : ''}
       </div>
       ${items.length ? `<section class="video-grid" aria-label="Videos">${items.map(archiveCard).join('')}</section>`
-        : `<div class="empty"><b>No videos match these filters</b>Try another skill or level, or clear the filters.</div>`}
+        : `<div class="empty"><b>${v.q.trim() ? `No videos named “${esc(v.q.trim())}”` : 'No videos match these filters'}</b>${v.q.trim() ? 'Check the spelling, or search part of the file name.' : 'Try another skill or level, or clear the filters.'}</div>`}
       <div class="table-footer" style="border:0;padding:0">
         <span class="count">Showing ${list.length ? start + 1 : 0}–${start + items.length} of ${list.length} videos</span><span class="spacer"></span>
         <span class="per-page">Per page <span class="page-btn" aria-hidden="true">${PAGE_SIZE}</span></span>
@@ -361,7 +362,7 @@
         <div class="title-stack"><a class="back-link" href="#/archive">${ic('arrowL', 14)} Back</a><h1 class="page-title">Recently deleted</h1></div>
         <span class="spacer"></span>
         <div class="header-actions">
-          <label class="search">${ic('search', 16)}<input id="deleted-q" data-bind="deleted.q" data-live value="${esc(v.q)}" placeholder="Search videos or prompts" aria-label="Search deleted videos or prompts" autocomplete="off"></label>
+          <label class="search">${ic('search', 16)}<input id="deleted-q" data-bind="deleted.q" data-live value="${esc(v.q)}" placeholder="Search by file name" aria-label="Search deleted videos by file name" autocomplete="off"></label>
           <button type="button" class="btn btn-danger-outline" data-action="delete-all" ${total ? '' : 'disabled'}>${ic('trash', 16)} Delete all</button>
         </div></header>
       <div class="filters">
@@ -390,10 +391,13 @@
     const head = ['Skill', 'Tests covering', 'Levels covered', 'Best quality', 'Avg cost / run', 'Last run'];
     let body;
     if (!editing) {
-      body = state.skills.map(s => `<tr>
+      const sq = state.skillsView.q.trim().toLowerCase();
+      const shown = state.skills.filter(s => !sq || s.name.toLowerCase().includes(sq) || (s.desc || '').toLowerCase().includes(sq));
+      body = shown.length ? shown.map(s => `<tr>
         <td><div class="skill-cell"><b>${esc(s.name)}</b><span class="desc">${esc(s.desc || '')}</span></div></td>
         <td>${esc(s.tests)}</td><td><div class="tag-row">${s.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div></td>
-        <td>${esc(s.best)}</td><td>${esc(s.cost)}</td><td class="muted">${esc(s.last)}</td></tr>`).join('');
+        <td>${esc(s.best)}</td><td>${esc(s.cost)}</td><td class="muted">${esc(s.last)}</td></tr>`).join('')
+        : `<tr><td colspan="6" class="empty-row">No skills match “${esc(state.skillsView.q.trim())}”. <button type="button" class="link-btn" data-action="clear-skills-search">Clear search</button></td></tr>`;
     } else {
       body = state.skillsEdit.rows.map((row, i) => {
         if (row.removed) {
@@ -417,6 +421,7 @@
           <div><h2 class="card-title" id="all-skills">All skills</h2>
             <p class="card-sub">${state.skills.length} skills documented</p></div>
           <span class="spacer"></span>
+          ${editing ? '' : `<label class="search skills-search">${ic('search', 16)}<input id="skills-q" data-bind="skillsView.q" data-live value="${esc(state.skillsView.q)}" placeholder="Search skills" aria-label="Search skills by name or description" autocomplete="off"></label>`}
           ${editing
             ? `<button type="button" class="btn btn-secondary" data-action="cancel-edit">Cancel</button><button type="button" class="btn btn-primary" data-action="save-skills">Save changes</button>`
             : `<button type="button" class="btn btn-secondary btn-sm" data-action="edit-skills">${ic('pencil', 14)} Edit skills</button>`}
@@ -1059,6 +1064,7 @@
       case 'edit-skills':
         state.skillsEdit = { rows: state.skills.map(s => ({ skill: s, name: s.name, orig: s.name, removed: false })) };
         render(); { const f = $('#skill-name-0'); f && f.focus(); } break;
+      case 'clear-skills-search': state.skillsView.q = ''; render(); { const i = $('#skills-q'); i && i.focus(); } break;
       case 'cancel-edit': state.skillsEdit = null; render(); break;
       case 'save-skills': saveSkills(); break;
       case 'remove-skill': {
