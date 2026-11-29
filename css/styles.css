@@ -258,6 +258,7 @@ p, h1, h2, h3 { margin: 0; }
 .menu-item.is-selected { background: var(--brand-soft); font-weight: 600; }
 .menu-item.lg { font-size: 16px; padding: 9px 10px; }
 .menu-divider { height: 1px; background: var(--border-default); margin: 4px 0; }
+.menu-label { padding: 6px 10px 2px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .menu-footer { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 4px; font-size: 14px; color: var(--text-muted); }
 .menu-empty { padding: 8px 10px; color: var(--text-muted); font-size: 15px; }
 .check {

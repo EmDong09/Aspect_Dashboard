@@ -162,8 +162,8 @@
       ${open ? `<div class="menu ${opts.right ? 'align-right' : ''}" role="menu" style="${opts.width ? 'min-width:' + opts.width + 'px' : ''}">${menuHtml}</div>` : ''}
     </div>`;
   }
-  function singleMenu(path, options, current) {
-    return options.map(o => `<button type="button" role="menuitemradio" aria-checked="${o === current}" class="menu-item ${o === current ? 'is-selected' : ''}" data-action="set" data-path="${path}" data-value="${esc(o)}">${esc(o)}</button>`).join('');
+  function singleMenu(path, options, current, keepOpen) {
+    return options.map(o => `<button type="button" role="menuitemradio" aria-checked="${o === current}" class="menu-item ${o === current ? 'is-selected' : ''}" data-action="set" data-path="${path}" data-value="${esc(o)}"${keepOpen ? ' data-keep-open' : ''}>${esc(o)}</button>`).join('');
   }
   function skillsMultiMenu(scope) {
     const view = state[scope];
@@ -260,8 +260,7 @@
       (!days || ref - ts(r) <= days * 864e5));
     const sorters = {
       Newest: (a, b) => ts(b) - ts(a),
-      Oldest: (a, b) => ts(a) - ts(b),
-      'Skill A–Z': (a, b) => skillLabel(a).localeCompare(skillLabel(b)) || b.version - a.version
+      Oldest: (a, b) => ts(a) - ts(b)
     };
     return list.sort(sorters[v.sort]);
   }
@@ -284,9 +283,10 @@
         ${dropdown('runs-skill', 'Skill: ' + v.skill, `<div class="menu-list">${singleMenu('runsView.skill', ['All'].concat(allSkillNames()), v.skill)}</div>`)}
         ${dropdown('runs-level', 'Level: ' + v.level, singleMenu('runsView.level', ['All'].concat(D.levels), v.level))}
         ${dropdown('runs-quality', 'Quality: ' + v.quality, singleMenu('runsView.quality', ['Any', 'Best only', 'Passed completion', 'Failed completion'], v.quality))}
-        ${dropdown('runs-date', 'Date: ' + v.date, singleMenu('runsView.date', ['All time', 'Last 7 days', 'Last 30 days'], v.date))}
-        <span class="spacer"></span>
-        ${dropdown('runs-sort', 'Sort: ' + v.sort, singleMenu('runsView.sort', ['Newest', 'Oldest', 'Skill A–Z'], v.sort), { right: true, width: 160 })}
+        ${dropdown('runs-date', 'Date: ' + v.date + ' · ' + v.sort,
+          `<p class="menu-label" id="date-range-label">Range</p><div role="group" aria-labelledby="date-range-label">${singleMenu('runsView.date', ['All time', 'Last 7 days', 'Last 30 days'], v.date, true)}</div>
+           <div class="menu-divider"></div>
+           <p class="menu-label" id="date-order-label">Order</p><div role="group" aria-labelledby="date-order-label">${singleMenu('runsView.sort', ['Newest', 'Oldest'], v.sort, true)}</div>`, { width: 180 })}
       </div>
       <section class="card table-card" aria-label="Runs">
         <div class="table-scroll"><table class="table table-runs">
