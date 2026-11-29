@@ -5,6 +5,7 @@
 
   const D = window.ASPECT_DATA;
   const PAGE_SIZE = 12;
+  const MAX_PER_PAGE = 60;
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   /* ---------------------------------------------------------------- state */
@@ -22,7 +23,7 @@
     skills: D.skills,
     overview: { range: 'Week' },
     runsView: { q: '', skill: 'All', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1 },
-    archive: { q: '', skills: [], level: 'All', bestOnly: false, page: 1, skillSearch: '' },
+    archive: { q: '', skills: [], level: 'All', bestOnly: false, page: 1, skillSearch: '', perPage: PAGE_SIZE },
     deleted: { q: '', skills: [], level: 'All', skillSearch: '' },
     skillsEdit: null,
     skillsView: { q: '' },
@@ -342,10 +343,11 @@
   function viewArchive() {
     const v = state.archive;
     const list = archiveFiltered('archive');
-    const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+    const per = v.perPage;
+    const pages = Math.max(1, Math.ceil(list.length / per));
     if (v.page > pages) v.page = pages;
-    const start = (v.page - 1) * PAGE_SIZE;
-    const items = list.slice(start, start + PAGE_SIZE);
+    const start = (v.page - 1) * per;
+    const items = list.slice(start, start + per);
     return `<header class="page-header"><h1 class="page-title">Video archive</h1><span class="spacer"></span>
         <div class="header-actions">
           <a class="ghost-btn" href="#/deleted">${ic('trash', 16)} View recently deleted</a>
@@ -361,7 +363,7 @@
         : `<div class="empty"><b>${v.q.trim() ? `No videos named “${esc(v.q.trim())}”` : 'No videos match these filters'}</b>${v.q.trim() ? 'Check the spelling, or search part of the file name.' : 'Try another skill or level, or clear the filters.'}</div>`}
       <div class="table-footer" style="border:0;padding:0">
         <span class="count">Showing ${list.length ? start + 1 : 0}–${start + items.length} of ${list.length} videos</span><span class="spacer"></span>
-        <span class="per-page">Per page <span class="page-btn" aria-hidden="true">${PAGE_SIZE}</span></span>
+        <label class="per-page" for="archive-per-page">Per page <input class="per-page-input" id="archive-per-page" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" value="${v.perPage}" role="spinbutton" aria-valuemin="1" aria-valuemax="${MAX_PER_PAGE}" aria-valuenow="${v.perPage}" aria-label="Videos per page" title="Type 1–${MAX_PER_PAGE}, or use the arrow keys"></label>
         ${pagination('archive', v.page, pages)}
       </div>`;
   }
@@ -1156,6 +1158,15 @@
 
   document.addEventListener('input', e => {
     const el = e.target;
+    if (el.id === 'archive-per-page') {
+      const digits = el.value.replace(/\D/g, '');
+      if (digits !== el.value) el.value = digits;
+      const n = Number(digits);
+      if (Number.isInteger(n) && n >= 1 && n <= MAX_PER_PAGE && n !== state.archive.perPage) {
+        state.archive.perPage = n; state.archive.page = 1; render();
+      }
+      return;
+    }
     if (el.dataset.bind) {
       const [scope, key] = el.dataset.bind.split('.');
       state[scope][key] = el.value;
@@ -1212,6 +1223,26 @@
       if (!f.length) return;
       if (e.shiftKey && (document.activeElement === f[0] || document.activeElement === scope)) { e.preventDefault(); f[f.length - 1].focus(); }
       else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+    }
+  });
+
+  // Per page: snap back to a valid value when the field loses focus.
+  document.addEventListener('focusout', e => {
+    if (e.target.id !== 'archive-per-page') return;
+    const n = Math.round(Number(e.target.value));
+    const v = state.archive;
+    const clamped = Number.isFinite(n) && e.target.value !== '' ? Math.min(MAX_PER_PAGE, Math.max(1, n)) : v.perPage;
+    if (clamped !== v.perPage) { v.perPage = clamped; v.page = 1; render(); }
+    else e.target.value = v.perPage;
+  });
+  document.addEventListener('keydown', e => {
+    if (e.target.id !== 'archive-per-page') return;
+    if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const v = state.archive;
+      const n = Math.min(MAX_PER_PAGE, Math.max(1, v.perPage + (e.key === 'ArrowUp' ? 1 : -1)));
+      if (n !== v.perPage) { v.perPage = n; v.page = 1; render(); }
     }
   });
 

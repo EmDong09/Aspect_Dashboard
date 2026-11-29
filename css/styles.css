@@ -222,6 +222,13 @@ p, h1, h2, h3 { margin: 0; }
 .page-btn[aria-current="page"] { background: var(--brand-primary); border-color: var(--brand-primary); color: #fff; }
 .page-btn[disabled] { opacity: .4; cursor: not-allowed; }
 .page-btn.wide { padding: 0 12px; }
+.per-page-input {
+  width: 56px; height: 30px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--border-default); background: #fff;
+  font-size: 15px; font-weight: 600; color: var(--text-primary); text-align: center; outline: 0;
+  transition: border-color .15s, box-shadow .15s;
+}
+.per-page-input:hover { border-color: var(--border-strong); }
+.per-page-input:focus { border-color: var(--brand-primary); box-shadow: 0 0 0 3px rgba(27, 33, 182, .08); }
 .per-page { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; color: var(--text-muted); margin-right: 22px; }
 
 /* ---------- Filters / dropdowns ---------- */
