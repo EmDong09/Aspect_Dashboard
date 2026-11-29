@@ -66,12 +66,15 @@
   const levelTag = l => tag(l, LEVEL_COLOR[l] || 'grey');
   const passTag = v => tag(v, v === 'Pass' || v === 'Yes' ? 'green' : v === 'Fail' || v === 'No' ? 'red' : 'grey');
   const bestTag = () => tag('Best', 'green');
-  // Table cells show completion as a ✓/✗ pill in the same green/red as the text tags.
-  const completeIcon = v => v === 'Pass'
-    ? `<span class="tag tag-green tag-icon" role="img" aria-label="Pass" title="Pass">${ic('check', 14)}</span>`
-    : v === 'Fail'
-      ? `<span class="tag tag-red tag-icon" role="img" aria-label="Fail" title="Fail">${ic('x', 14)}</span>`
-      : passTag(v);
+  // Table cells show Complete and Editable as a ✓/✗ pill in the same green/red
+  // as the text tags; the word is kept as the accessible label and tooltip.
+  const iconPill = (v, label) => {
+    const ok = v === 'Pass' || v === 'Yes', bad = v === 'Fail' || v === 'No';
+    if (!ok && !bad) return passTag(v);
+    const text = label ? `${label}: ${v}` : v;
+    return `<span class="tag ${ok ? 'tag-green' : 'tag-red'} tag-icon" role="img" aria-label="${text}" title="${text}">${ic(ok ? 'check' : 'x', 14)}</span>`;
+  };
+  const completeIcon = v => iconPill(v, 'Complete');
 
   function skillTagWithTip(name, uid) {
     const desc = skillDesc(name);
@@ -218,7 +221,7 @@
       <td>${esc(r.runsAtLevel)}</td>
       <td>${completeIcon(r.complete)}</td>
       <td>${esc(r.fidelity)}</td>
-      <td>${passTag(r.editable)}</td>
+      <td>${iconPill(r.editable, 'Editable')}</td>
       <td><span class="quality-cell">${esc(r.quality)}${r.best ? bestTag() : ''}</span></td>
       <td>${esc(r.tokens)}</td>
       <td class="muted">${fmtShort(r.date)}</td>`;
