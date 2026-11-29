@@ -23,7 +23,7 @@
     skills: D.skills,
     overview: { range: 'Week' },
     runsView: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1 },
-    archive: { q: '', skills: [], level: 'All', bestOnly: false, page: 1, skillSearch: '', perPage: PAGE_SIZE },
+    archive: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: PAGE_SIZE },
     deleted: { q: '', skills: [], level: 'All', skillSearch: '' },
     skillsEdit: null,
     skillsView: { q: '' },
@@ -260,22 +260,31 @@
       </section>`;
   }
 
-  function filteredRuns() {
-    const v = state.runsView;
+  // Shared by All runs and Video archive: name search + Skill, Level, Quality and Date filters.
+  function applyRunFilters(list, v) {
     const q = v.q.trim().toLowerCase();
     const ref = Math.max(...state.runs.map(ts));
     const days = { 'Last 7 days': 7, 'Last 30 days': 30 }[v.date];
-    let list = activeRuns().filter(r =>
-      (!q || r.file.toLowerCase().includes(q) || r.skills.some(s => s.toLowerCase().includes(q))) &&
+    const out = list.filter(r =>
+      (!q || r.file.toLowerCase().includes(q)) &&
       (!v.skills.length || r.skills.some(s => v.skills.includes(s))) &&
       (v.level === 'All' || r.level === v.level) &&
       (v.quality === 'Any' || (v.quality === 'Best only' ? r.best : v.quality === 'Passed completion' ? r.complete === 'Pass' : r.complete === 'Fail')) &&
       (!days || ref - ts(r) <= days * 864e5));
-    const sorters = {
-      Newest: (a, b) => ts(b) - ts(a),
-      Oldest: (a, b) => ts(a) - ts(b)
-    };
-    return list.sort(sorters[v.sort]);
+    return out.sort(v.sort === 'Oldest' ? (a, b) => ts(a) - ts(b) : (a, b) => ts(b) - ts(a));
+  }
+  function filteredRuns() { return applyRunFilters(activeRuns(), state.runsView); }
+
+  // The same four filter menus on All runs and Video archive.
+  function runFilterMenus(scope, prefix) {
+    const v = state[scope];
+    return `${dropdown(prefix + '-skill', skillFilterLabel(v.skills), skillsMultiMenu(scope), { width: 206 })}
+        ${dropdown(prefix + '-level', 'Level: ' + v.level, singleMenu(scope + '.level', ['All'].concat(D.levels), v.level))}
+        ${dropdown(prefix + '-quality', 'Quality: ' + v.quality, singleMenu(scope + '.quality', ['Any', 'Best only', 'Passed completion', 'Failed completion'], v.quality))}
+        ${dropdown(prefix + '-date', 'Date: ' + v.date + ' · ' + v.sort,
+          `<p class="menu-label" id="${prefix}-date-range-label">Range</p><div role="group" aria-labelledby="${prefix}-date-range-label">${singleMenu(scope + '.date', ['All time', 'Last 7 days', 'Last 30 days'], v.date, true)}</div>
+           <div class="menu-divider"></div>
+           <p class="menu-label" id="${prefix}-date-order-label">Order</p><div role="group" aria-labelledby="${prefix}-date-order-label">${singleMenu(scope + '.sort', ['Newest', 'Oldest'], v.sort, true)}</div>`, { width: 180 })}`;
   }
 
   function viewRuns() {
@@ -292,14 +301,8 @@
         <button type="button" class="btn btn-secondary" data-action="export-csv">${ic('download', 14)} Export CSV</button>
       </header>
       <div class="filters">
-        <label class="search lg">${ic('search', 16)}<input id="runs-q" data-bind="runsView.q" data-live value="${esc(v.q)}" placeholder="Search by name or skill" aria-label="Search by name or skill" autocomplete="off"></label>
-        ${dropdown('runs-skill', skillFilterLabel(v.skills), skillsMultiMenu('runsView'), { width: 206 })}
-        ${dropdown('runs-level', 'Level: ' + v.level, singleMenu('runsView.level', ['All'].concat(D.levels), v.level))}
-        ${dropdown('runs-quality', 'Quality: ' + v.quality, singleMenu('runsView.quality', ['Any', 'Best only', 'Passed completion', 'Failed completion'], v.quality))}
-        ${dropdown('runs-date', 'Date: ' + v.date + ' · ' + v.sort,
-          `<p class="menu-label" id="date-range-label">Range</p><div role="group" aria-labelledby="date-range-label">${singleMenu('runsView.date', ['All time', 'Last 7 days', 'Last 30 days'], v.date, true)}</div>
-           <div class="menu-divider"></div>
-           <p class="menu-label" id="date-order-label">Order</p><div role="group" aria-labelledby="date-order-label">${singleMenu('runsView.sort', ['Newest', 'Oldest'], v.sort, true)}</div>`, { width: 180 })}
+        <label class="search lg">${ic('search', 16)}<input id="runs-q" data-bind="runsView.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search runs by name" autocomplete="off"></label>
+        ${runFilterMenus('runsView', 'runs')}
       </div>
       <section class="card table-card" aria-label="Runs">
         <div class="table-scroll"><table class="table table-runs">
@@ -314,15 +317,16 @@
   function archiveFiltered(scope) {
     const v = state[scope];
     const q = v.q.trim().toLowerCase();
-    const base = scope === 'deleted' ? deletedRuns() : activeRuns();
+    if (scope === 'archive') return applyRunFilters(activeRuns(), v);
+    const base = deletedRuns();
     return base.filter(r =>
       (!q || r.file.toLowerCase().includes(q)) &&
       (!v.skills.length || r.skills.some(s => v.skills.includes(s))) &&
       (v.level === 'All' || r.level === v.level) &&
       (!v.bestOnly || r.best)
-    ).sort((a, b) => scope === 'deleted' ? b.daysLeft - a.daysLeft : ts(b) - ts(a));
+    ).sort((a, b) => b.daysLeft - a.daysLeft);
   }
-  const filtersActive = v => v.q || v.skills.length || v.level !== 'All' || v.bestOnly;
+  const filtersActive = v => v.q || v.skills.length || v.level !== 'All' || v.bestOnly || (v.quality && v.quality !== 'Any') || (v.date && v.date !== 'All time') || (v.sort && v.sort !== 'Newest');
 
   function archiveCard(r) {
     return `<article class="vcard has-hover">
@@ -354,8 +358,7 @@
           <label class="search">${ic('search', 16)}<input id="archive-q" data-bind="archive.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search videos by name" autocomplete="off"></label>
         </div></header>
       <div class="filters">
-        ${dropdown('archive-skill', skillFilterLabel(v.skills), skillsMultiMenu('archive'), { width: 206 })}
-        ${dropdown('archive-level', levelFilterLabel(v), levelMenu('archive', true), { width: 152 })}
+        ${runFilterMenus('archive', 'archive')}
         <span class="spacer"></span>
         ${filtersActive(v) ? `<button type="button" class="link-btn" data-action="clear-filters" data-scope="archive">Clear filters</button>` : ''}
       </div>
@@ -1037,6 +1040,7 @@
       case 'clear-filters': {
         const v = state[el.dataset.scope];
         Object.assign(v, { q: '', skills: [], level: 'All', bestOnly: false, skillSearch: '' });
+        if ('quality' in v) Object.assign(v, { quality: 'Any', date: 'All time', sort: 'Newest' });
         if ('page' in v) v.page = 1;
         render(); break;
       }
