@@ -281,7 +281,7 @@
       <section class="card table-card" aria-labelledby="recent-title">
         <div class="table-card-header"><h2 class="card-title" id="recent-title">Most recent runs</h2><span class="spacer"></span>
           <a class="link-btn" href="#/runs">View all runs ${ic('arrow', 14)}</a></div>
-        <div class="table-scroll"><table class="table">
+        <div class="table-scroll"><table class="table table-runs">
           <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
           <tbody>${recent.map(r => `<tr class="clickable" data-action="open-run" data-id="${r.id}">${runRowCells(r).replace('<b>', `<b><a class="row-link-inline" href="#/overview/${r.id}">`).replace('</b>', '</a></b>')}</tr>`).join('')}</tbody>
         </table></div>

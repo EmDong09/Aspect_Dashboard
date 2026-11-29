@@ -202,7 +202,9 @@ p, h1, h2, h3 { margin: 0; }
 .quality-cell { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
 .muted { color: var(--text-muted); }
 .row-chev { color: var(--text-secondary); }
-.table-runs td { height: 40px; }
+/* Run tables (Overview, All runs): roomier rows for the two-line test name. */
+.table-runs td { height: 56px; }
+.table-runs .skill-cell { gap: 2px; }
 .table-runs .row-link { all: unset; cursor: pointer; display: block; }
 .table-runs .row-link:focus-visible { outline: 2px solid var(--brand-bright); outline-offset: 4px; border-radius: 4px; }
 
