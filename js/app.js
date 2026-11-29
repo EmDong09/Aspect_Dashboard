@@ -152,6 +152,44 @@
       </div>
     </div>`;
   }
+  // A real <video> for the file chosen on the upload step, with the same
+  // overlay and dark control bar as the archive preview.
+  function realPlayer(v) {
+    return `<div class="player-card" data-real-player>
+      <div class="video real-video" data-player="real" data-action="real-play">
+        <video src="${v.url}" preload="metadata" playsinline${v.thumb ? ` poster="${v.thumb}"` : ''}></video>
+        <div class="video-overlay">
+          <button type="button" class="play-btn" data-action="real-play" aria-label="Play">${ic('play', 18)}</button>
+          <span class="filename">${esc(v.name)}</span>
+        </div>
+      </div>
+      <div class="player-bar dark">
+        <button type="button" class="bar-play" data-action="real-play" aria-label="Play">${ic('play', 14)}</button>
+        <div class="progress" data-action="real-seek" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"><span></span></div>
+        <span class="time">0:00 / ${v.duration ? fmtDuration(v.duration) : '0:00'}</span>
+      </div>
+    </div>`;
+  }
+  function syncRealPlayer() {
+    const card = document.querySelector('[data-real-player]');
+    if (!card) return;
+    const v = card.querySelector('video');
+    const playing = !v.paused && !v.ended;
+    const box = card.querySelector('.real-video');
+    box.classList.toggle('is-playing', playing);
+    card.querySelectorAll('[data-action="real-play"]').forEach(b => {
+      if (b.tagName !== 'BUTTON') return;
+      const want = playing ? 'pause' : 'play';
+      if (b.dataset.icon !== want) { b.dataset.icon = want; b.innerHTML = ic(want, b.classList.contains('play-btn') ? 18 : 14); }
+      b.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    });
+    const dur = isFinite(v.duration) ? v.duration : 0;
+    const pct = dur ? (v.currentTime / dur) * 100 : 0;
+    const bar = card.querySelector('.progress');
+    bar.querySelector('span').style.width = pct + '%';
+    bar.setAttribute('aria-valuenow', Math.round(pct));
+    card.querySelector('.time').textContent = fmtDuration(v.currentTime) + ' / ' + fmtDuration(dur);
+  }
   function playerBar(id, dark) {
     const p = playerState(id);
     return `<div class="player-bar ${dark ? 'dark' : ''}" data-player="${id}">
@@ -512,22 +550,26 @@
   // "What gets recorded" status per column. Fields the user fills in read
   // "Awaiting response" until they have a value, then "Complete". Level,
   // Complete and Editable start with a default, so they count once clicked.
+  // "What gets recorded": each column shows the value entered so far, or
+  // "Awaiting response" until there is one. Level, Complete and Editable start
+  // with a default, so they count once the user picks an option.
   function recordedList(u) {
     const inRange = (v, max) => !isNaN(v) && v >= 0 && v <= max;
+    const f = fidelityValue(u), q = qualityValue(u), tok = toNumber(u.tokens);
     const rows = [
-      ['Skill', u.skills.length > 0],
-      ['Level', !!u.touched.level],
+      ['Skill', u.skills.length ? u.skills.join(', ') : ''],
+      ['Level', u.touched.level ? u.level : ''],
       ['Runs at level', null],
-      ['Complete', !!u.touched.complete],
-      ['Fidelity', inRange(fidelityValue(u), 100)],
-      ['Editable', !!u.touched.editable],
-      ['Quality', inRange(qualityValue(u), 5)],
-      ['Token cost', toNumber(u.tokens) > 0],
+      ['Complete', u.touched.complete ? u.complete : ''],
+      ['Fidelity', inRange(f, 100) ? f + '%' : ''],
+      ['Editable', u.touched.editable ? u.editable : ''],
+      ['Quality', inRange(q, 5) ? q + ' / 5' : ''],
+      ['Token cost', tok > 0 ? tok.toLocaleString('en-US') + ' tokens' : ''],
       ['Uploaded', null]
     ];
-    return rows.map(([k, done]) => {
-      const [text, cls] = done === null ? ['Auto-filled', 'muted'] : done ? ['Complete', 'is-complete'] : ['Awaiting response', ''];
-      return `<div><dt>${k}</dt><dd class="${cls}">${text}</dd></div>`;
+    return rows.map(([k, val]) => {
+      const [text, cls] = val === null ? ['Auto-filled', 'muted'] : val ? [val, 'is-complete'] : ['Awaiting response', ''];
+      return `<div><dt>${k}</dt><dd class="${cls}" title="${esc(text)}">${esc(text)}</dd></div>`;
     }).join('');
   }
   function refreshRecorded() {
@@ -632,7 +674,7 @@
     const stars = Math.round(q);
     return uploadHeader('Review &amp; upload') + `<div class="checks-body">
       <div class="col">
-        ${videoBlock('up-video', uploadVideoName(u), { thumb: u.video && u.video.thumb })}
+        ${u.video && u.video.url ? realPlayer(u.video) : `<div class="player-card">${videoBlock('up-video', uploadVideoName(u))}${playerBar('up-video', true)}</div>`}
         <section class="card result-card" aria-labelledby="ri-title">
           <h2 class="card-title" id="ri-title">Run info</h2>
           <dl class="info-grid info-grid-auto">
@@ -981,6 +1023,7 @@
     const u = state.upload;
     const run = findRun(u.runId);
     if (run && saveFeedback) { run.liked = u.liked.trim(); run.change = u.change.trim(); }
+    releaseVideo(u);
     state.upload = freshUpload();
     go('#/overview');
     if (run) toast(saveFeedback ? 'Run saved' : 'Run uploaded without feedback', { label: 'View', fn: () => go('#/overview/' + run.id) });
@@ -1030,6 +1073,20 @@
       case 'scrim': if (e.target === el) closeModal(); break;
       case 'close-modal': closeModal(); break;
       case 'play': togglePlayer(el.dataset.id); break;
+      case 'real-play': {
+        const v = document.querySelector('[data-real-player] video');
+        if (!v) break;
+        if (v.paused || v.ended) { document.querySelector('[data-real-player] .real-video').classList.remove('show-controls'); v.play().catch(() => toast('This video format can’t be played in your browser.')); }
+        else v.pause();
+        break;
+      }
+      case 'real-seek': {
+        const v = document.querySelector('[data-real-player] video');
+        if (!v || !isFinite(v.duration)) break;
+        const r = el.getBoundingClientRect();
+        v.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * v.duration;
+        break;
+      }
       case 'download': toast('Sample run: there is no video file to download yet.'); break;
       case 'delete-run': {
         const r = findRun(el.dataset.id);
@@ -1100,7 +1157,7 @@
       }
       case 'up-level': u.level = val; u.touched.level = true; render(); break;
       case 'up-browse': $('#file-video').click(); break;
-      case 'up-remove-video': u.video = null; render(); { const d = $('#dropzone'); d && d.focus(); } break;
+      case 'up-remove-video': releaseVideo(u); u.video = null; render(); { const d = $('#dropzone'); d && d.focus(); } break;
       case 'open-date': {
         const input = $('#up-uploaded');
         if (input && e.target !== input && input.showPicker) { try { input.showPicker(); } catch (err) { input.focus(); } }
@@ -1115,7 +1172,7 @@
           break;
         }
         const dirty = u.step > 1 || u.skills.length || u.prompt || u.video || u.tokens || u.fidelity || u.quality;
-        const reset = () => { state.upload = freshUpload(); state.confirm = null; go('#/overview'); };
+        const reset = () => { releaseVideo(u); state.upload = freshUpload(); state.confirm = null; go('#/overview'); };
         askConfirm({ title: 'Discard this test run?',
           body: dirty ? "The run details, video and benchmark results you've entered won't be saved." : 'You’ll leave the upload page. Nothing has been entered yet.',
           ok: 'Discard', icon: 'x', fn: reset });
@@ -1249,10 +1306,14 @@
   });
 
   // File inputs and drag & drop for the upload step
+  // The chosen file stays playable (Review & upload) until it is replaced,
+  // removed, or the upload is finished or discarded.
+  function releaseVideo(u) { if (u && u.video && u.video.url) URL.revokeObjectURL(u.video.url); }
   function setVideo(file) {
     if (!file) return;
     if (!/\.(mp4|mov)$/i.test(file.name) && !/^video\/(mp4|quicktime)$/.test(file.type)) { toast('Upload an MP4 or MOV file.'); return; }
-    const video = { name: file.name, size: file.size, thumb: null, duration: null, loading: true };
+    releaseVideo(state.upload);
+    const video = { name: file.name, size: file.size, thumb: null, duration: null, loading: true, url: URL.createObjectURL(file) };
     state.upload.video = video; render();
     makeThumbnail(file).then(({ thumb, duration }) => {
       Object.assign(video, { thumb, duration, loading: false });
@@ -1322,6 +1383,9 @@
     v.classList.add('show-controls');
     hoverTimer = setTimeout(() => v.classList.remove('show-controls'), 2000);
   });
+
+  ['play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'seeked'].forEach(type =>
+    document.addEventListener(type, e => { if (e.target.closest && e.target.closest('[data-real-player]')) syncRealPlayer(); }, true));
 
   window.addEventListener('hashchange', onRoute);
   if (!location.hash) history.replaceState(null, '', '#/overview');
