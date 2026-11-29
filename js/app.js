@@ -1083,8 +1083,19 @@
       case 'save-skills': saveSkills(); break;
       case 'remove-skill': {
         const i = Number(el.dataset.index); const row = state.skillsEdit.rows[i];
-        if (!row.skill) state.skillsEdit.rows.splice(i, 1); else row.removed = true;
-        render(); break;
+        if (!row.skill) { state.skillsEdit.rows.splice(i, 1); render(); break; } // unsaved new row: nothing to lose
+        const name = row.orig;
+        const only = activeRuns().filter(r => r.skills.length === 1 && r.skills[0] === name).length;
+        const shared = activeRuns().filter(r => r.skills.length > 1 && r.skills.includes(name)).length;
+        const runs = n => `${n} test run${n === 1 ? '' : 's'}`;
+        const body = (only ? `${runs(only)} tagged only with ${name} will move to Recently deleted when you save changes.` : `No test runs are tagged only with ${name}.`) +
+          (shared ? ` ${runs(shared)} that also include other skills will stay in the archive.` : '');
+        askConfirm({ title: `Remove “${name}”?`, body, ok: 'Remove skill',
+          fn: () => {
+            row.removed = true; state.confirm = null; render();
+            const undo = document.querySelector(`[data-action="undo-remove"][data-index="${i}"]`); undo && undo.focus();
+          } });
+        break;
       }
       case 'undo-remove': state.skillsEdit.rows[Number(el.dataset.index)].removed = false; render(); break;
       case 'add-skill': {
