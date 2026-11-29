@@ -472,6 +472,8 @@ button.play-btn:hover { transform: scale(1.06); }
 .input-affix.short .input { padding-right: 44px; }
 .form-footer { display: flex; justify-content: flex-end; gap: 12px; }
 .tag-strong { font-weight: 600; }
+.tag-icon { padding: 4px 12px; min-height: 23px; justify-content: center; }
+.tag-icon .icon path { stroke-width: 2px; }
 .label-row { display: flex; align-items: center; gap: 8px; }
 .date-field {
   position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 11px 14px;

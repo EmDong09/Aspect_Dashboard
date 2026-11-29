@@ -66,6 +66,12 @@
   const levelTag = l => tag(l, LEVEL_COLOR[l] || 'grey');
   const passTag = v => tag(v, v === 'Pass' || v === 'Yes' ? 'green' : v === 'Fail' || v === 'No' ? 'red' : 'grey');
   const bestTag = () => tag('Best', 'green');
+  // Table cells show completion as a ✓/✗ pill in the same green/red as the text tags.
+  const completeIcon = v => v === 'Pass'
+    ? `<span class="tag tag-green tag-icon" role="img" aria-label="Pass" title="Pass">${ic('check', 14)}</span>`
+    : v === 'Fail'
+      ? `<span class="tag tag-red tag-icon" role="img" aria-label="Fail" title="Fail">${ic('x', 14)}</span>`
+      : passTag(v);
 
   function skillTagWithTip(name, uid) {
     const desc = skillDesc(name);
@@ -207,17 +213,17 @@
   }
 
   function runRowCells(r) {
-    return `<td><div class="skill-cell"><b>${esc(skillLabel(r))}</b><small>v${r.version}</small></div></td>
+    return `<td><div class="skill-cell"><b>${esc(r.file)}</b><small>${esc(skillLabel(r))} · v${r.version}</small></div></td>
       <td>${levelTag(r.level)}</td>
       <td>${esc(r.runsAtLevel)}</td>
-      <td>${passTag(r.complete)}</td>
+      <td>${completeIcon(r.complete)}</td>
       <td>${esc(r.fidelity)}</td>
       <td>${passTag(r.editable)}</td>
       <td><span class="quality-cell">${esc(r.quality)}${r.best ? bestTag() : ''}</span></td>
       <td>${esc(r.tokens)}</td>
       <td class="muted">${fmtShort(r.date)}</td>`;
   }
-  const RUN_HEAD = ['Skill', 'Level', 'Runs at level', 'Complete', 'Fidelity', 'Editable', 'Quality', 'Token cost', 'Uploaded'];
+  const RUN_HEAD = ['Test name', 'Level', 'Runs at level', 'Complete', 'Fidelity', 'Editable', 'Quality', 'Token cost', 'Uploaded'];
 
   /* ---------------------------------------------------------------- views */
 
@@ -279,7 +285,7 @@
         <button type="button" class="btn btn-secondary" data-action="export-csv">${ic('download', 14)} Export CSV</button>
       </header>
       <div class="filters">
-        <label class="search lg">${ic('search', 16)}<input id="runs-q" data-bind="runsView.q" data-live value="${esc(v.q)}" placeholder="Search skills or prompts" aria-label="Search skills or prompts" autocomplete="off"></label>
+        <label class="search lg">${ic('search', 16)}<input id="runs-q" data-bind="runsView.q" data-live value="${esc(v.q)}" placeholder="Search tests, skills or prompts" aria-label="Search by test name, skill or prompt" autocomplete="off"></label>
         ${dropdown('runs-skill', 'Skill: ' + v.skill, `<div class="menu-list">${singleMenu('runsView.skill', ['All'].concat(allSkillNames()), v.skill)}</div>`)}
         ${dropdown('runs-level', 'Level: ' + v.level, singleMenu('runsView.level', ['All'].concat(D.levels), v.level))}
         ${dropdown('runs-quality', 'Quality: ' + v.quality, singleMenu('runsView.quality', ['Any', 'Best only', 'Passed completion', 'Failed completion'], v.quality))}
@@ -291,7 +297,7 @@
       <section class="card table-card" aria-label="Runs">
         <div class="table-scroll"><table class="table table-runs">
           <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}<th><span class="visually-hidden">Open</span></th></tr></thead>
-          <tbody>${rows.length ? rows.map(r => `<tr class="clickable ${r.id === id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r)}<td class="row-chev"><a href="#/runs/${r.id}" aria-label="Open ${esc(skillLabel(r))} v${r.version}">${ic('chevR', 14)}</a></td></tr>`).join('')
+          <tbody>${rows.length ? rows.map(r => `<tr class="clickable ${r.id === id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r)}<td class="row-chev"><a href="#/runs/${r.id}" aria-label="Open ${esc(r.file)}">${ic('chevR', 14)}</a></td></tr>`).join('')
             : `<tr><td colspan="10" class="muted" style="text-align:center;height:120px">No runs match these filters.</td></tr>`}</tbody>
         </table></div>
         <div class="table-footer"><span class="count">Showing ${list.length ? start + 1 : 0}–${start + rows.length} of ${list.length} runs</span><span class="spacer"></span>${pagination('runsView', v.page, pages)}</div>
@@ -902,9 +908,9 @@
 
   function exportCsv() {
     const rows = filteredRuns();
-    const head = ['skill', 'version', 'level', 'runs_at_level', 'completion', 'fidelity', 'editable', 'quality', 'best', 'token_cost', 'uploaded', 'file'];
+    const head = ['test_name', 'skill', 'version', 'level', 'runs_at_level', 'completion', 'fidelity', 'editable', 'quality', 'best', 'token_cost', 'uploaded'];
     const q = v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
-    const csv = [head.join(',')].concat(rows.map(r => [skillLabel(r), 'v' + r.version, r.level, r.runsAtLevel, r.complete, r.fidelity, r.editable, r.quality, r.best ? 'yes' : 'no', r.tokens, r.date + ' ' + r.time, r.file].map(q).join(','))).join('\n');
+    const csv = [head.join(',')].concat(rows.map(r => [r.file, skillLabel(r), 'v' + r.version, r.level, r.runsAtLevel, r.complete, r.fidelity, r.editable, r.quality, r.best ? 'yes' : 'no', r.tokens, r.date + ' ' + r.time].map(q).join(','))).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     a.download = 'aspect-runs.csv';
