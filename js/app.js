@@ -24,7 +24,7 @@
     overview: { range: 'Week' },
     runsView: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1 },
     archive: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: PAGE_SIZE },
-    deleted: { q: '', skills: [], level: 'All', skillSearch: '' },
+    deleted: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest' },
     skillsEdit: null,
     skillsView: { q: '' },
     upload: freshUpload(),
@@ -175,6 +175,7 @@
   function singleMenu(path, options, current, keepOpen) {
     return options.map(o => `<button type="button" role="menuitemradio" aria-checked="${o === current}" class="menu-item ${o === current ? 'is-selected' : ''}" data-action="set" data-path="${path}" data-value="${esc(o)}"${keepOpen ? ' data-keep-open' : ''}>${esc(o)}</button>`).join('');
   }
+  const skillFilterLabel = list => 'Skill: ' + (list.length ? list.join(', ') : 'All');
   function skillsMultiMenu(scope) {
     const view = state[scope];
     const q = view.skillSearch.trim().toLowerCase();
@@ -187,17 +188,6 @@
       <div class="menu-divider"></div>
       <div class="menu-footer"><span>${view.skills.length} selected</span><button type="button" class="link-btn" data-action="clear-skill-filter" data-scope="${scope}">Clear</button></div>`;
   }
-  function levelMenu(scope, withBest) {
-    const view = state[scope];
-    const opts = [['All', 'All levels'], ['Single', 'Single'], ['Combined', 'Combined'], ['Storyboard', 'Storyboard']];
-    return opts.map(([v, l]) => {
-      const on = view.level === v;
-      return `<button type="button" role="menuitemradio" aria-checked="${on}" class="menu-item ${on ? 'is-selected' : ''}" data-action="set" data-path="${scope}.level" data-value="${v}" data-keep-open><span class="radio">${on ? ic('check', 10) : ''}</span>${l}</button>`;
-    }).join('') + (withBest ? `<div class="menu-divider"></div>
-      <button type="button" role="menuitemcheckbox" aria-checked="${view.bestOnly}" class="menu-item ${view.bestOnly ? 'is-selected' : ''}" data-action="toggle-best" data-scope="${scope}"><span class="check">${view.bestOnly ? ic('check', 12) : ''}</span>Best runs only</button>` : '');
-  }
-  const skillFilterLabel = list => 'Skill: ' + (list.length ? list.join(', ') : 'All');
-  const levelFilterLabel = v => 'Level: ' + (v.level === 'All' ? 'All' : v.level) + (v.bestOnly ? ' · Best' : '');
 
   function pageList(page, pages) {
     if (pages <= 5) return Array.from({ length: pages }, (_, i) => i + 1);
@@ -315,18 +305,9 @@
   }
 
   function archiveFiltered(scope) {
-    const v = state[scope];
-    const q = v.q.trim().toLowerCase();
-    if (scope === 'archive') return applyRunFilters(activeRuns(), v);
-    const base = deletedRuns();
-    return base.filter(r =>
-      (!q || r.file.toLowerCase().includes(q)) &&
-      (!v.skills.length || r.skills.some(s => v.skills.includes(s))) &&
-      (v.level === 'All' || r.level === v.level) &&
-      (!v.bestOnly || r.best)
-    ).sort((a, b) => b.daysLeft - a.daysLeft);
+    return applyRunFilters(scope === 'deleted' ? deletedRuns() : activeRuns(), state[scope]);
   }
-  const filtersActive = v => v.q || v.skills.length || v.level !== 'All' || v.bestOnly || (v.quality && v.quality !== 'Any') || (v.date && v.date !== 'All time') || (v.sort && v.sort !== 'Newest');
+  const filtersActive = v => v.q || v.skills.length || v.level !== 'All' || (v.quality && v.quality !== 'Any') || (v.date && v.date !== 'All time') || (v.sort && v.sort !== 'Newest');
 
   function archiveCard(r) {
     return `<article class="vcard has-hover">
@@ -383,8 +364,7 @@
           <button type="button" class="btn btn-danger-outline" data-action="delete-all" ${total ? '' : 'disabled'}>${ic('trash', 16)} Delete all</button>
         </div></header>
       <div class="filters">
-        ${dropdown('deleted-skill', skillFilterLabel(v.skills), skillsMultiMenu('deleted'), { width: 206 })}
-        ${dropdown('deleted-level', levelFilterLabel(v), levelMenu('deleted', false), { width: 152 })}
+        ${runFilterMenus('deleted', 'deleted')}
         <span class="spacer"></span>
         ${filtersActive(v) ? `<button type="button" class="link-btn" data-action="clear-filters" data-scope="deleted">Clear filters</button>` : ''}
       </div>
@@ -1036,11 +1016,9 @@
         render(); break;
       }
       case 'clear-skill-filter': state[el.dataset.scope].skills = []; render(); break;
-      case 'toggle-best': state[el.dataset.scope].bestOnly = !state[el.dataset.scope].bestOnly; state[el.dataset.scope].page = 1; render(); break;
       case 'clear-filters': {
         const v = state[el.dataset.scope];
-        Object.assign(v, { q: '', skills: [], level: 'All', bestOnly: false, skillSearch: '' });
-        if ('quality' in v) Object.assign(v, { quality: 'Any', date: 'All time', sort: 'Newest' });
+        Object.assign(v, { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest' });
         if ('page' in v) v.page = 1;
         render(); break;
       }
