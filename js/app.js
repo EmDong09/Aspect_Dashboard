@@ -259,7 +259,7 @@
     const ref = Math.max(...state.runs.map(ts));
     const days = { 'Last 7 days': 7, 'Last 30 days': 30 }[v.date];
     let list = activeRuns().filter(r =>
-      (!q || skillLabel(r).toLowerCase().includes(q) || r.prompt.toLowerCase().includes(q) || r.file.toLowerCase().includes(q)) &&
+      (!q || r.file.toLowerCase().includes(q) || r.skills.some(s => s.toLowerCase().includes(q))) &&
       (v.skill === 'All' || r.skills.includes(v.skill)) &&
       (v.level === 'All' || r.level === v.level) &&
       (v.quality === 'Any' || (v.quality === 'Best only' ? r.best : v.quality === 'Passed completion' ? r.complete === 'Pass' : r.complete === 'Fail')) &&
@@ -285,7 +285,7 @@
         <button type="button" class="btn btn-secondary" data-action="export-csv">${ic('download', 14)} Export CSV</button>
       </header>
       <div class="filters">
-        <label class="search lg">${ic('search', 16)}<input id="runs-q" data-bind="runsView.q" data-live value="${esc(v.q)}" placeholder="Search tests, skills or prompts" aria-label="Search by test name, skill or prompt" autocomplete="off"></label>
+        <label class="search lg">${ic('search', 16)}<input id="runs-q" data-bind="runsView.q" data-live value="${esc(v.q)}" placeholder="Search by file name or skill" aria-label="Search by file name or skill" autocomplete="off"></label>
         ${dropdown('runs-skill', 'Skill: ' + v.skill, `<div class="menu-list">${singleMenu('runsView.skill', ['All'].concat(allSkillNames()), v.skill)}</div>`)}
         ${dropdown('runs-level', 'Level: ' + v.level, singleMenu('runsView.level', ['All'].concat(D.levels), v.level))}
         ${dropdown('runs-quality', 'Quality: ' + v.quality, singleMenu('runsView.quality', ['Any', 'Best only', 'Passed completion', 'Failed completion'], v.quality))}
