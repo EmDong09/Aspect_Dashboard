@@ -22,7 +22,7 @@
     runs: D.runs,
     skills: D.skills,
     overview: { range: 'Week' },
-    runsView: { q: '', skill: 'All', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1 },
+    runsView: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1 },
     archive: { q: '', skills: [], level: 'All', bestOnly: false, page: 1, skillSearch: '', perPage: PAGE_SIZE },
     deleted: { q: '', skills: [], level: 'All', skillSearch: '' },
     skillsEdit: null,
@@ -267,7 +267,7 @@
     const days = { 'Last 7 days': 7, 'Last 30 days': 30 }[v.date];
     let list = activeRuns().filter(r =>
       (!q || r.file.toLowerCase().includes(q) || r.skills.some(s => s.toLowerCase().includes(q))) &&
-      (v.skill === 'All' || r.skills.includes(v.skill)) &&
+      (!v.skills.length || r.skills.some(s => v.skills.includes(s))) &&
       (v.level === 'All' || r.level === v.level) &&
       (v.quality === 'Any' || (v.quality === 'Best only' ? r.best : v.quality === 'Passed completion' ? r.complete === 'Pass' : r.complete === 'Fail')) &&
       (!days || ref - ts(r) <= days * 864e5));
@@ -293,7 +293,7 @@
       </header>
       <div class="filters">
         <label class="search lg">${ic('search', 16)}<input id="runs-q" data-bind="runsView.q" data-live value="${esc(v.q)}" placeholder="Search by name or skill" aria-label="Search by name or skill" autocomplete="off"></label>
-        ${dropdown('runs-skill', 'Skill: ' + v.skill, `<div class="menu-list">${singleMenu('runsView.skill', ['All'].concat(allSkillNames()), v.skill)}</div>`)}
+        ${dropdown('runs-skill', skillFilterLabel(v.skills), skillsMultiMenu('runsView'), { width: 206 })}
         ${dropdown('runs-level', 'Level: ' + v.level, singleMenu('runsView.level', ['All'].concat(D.levels), v.level))}
         ${dropdown('runs-quality', 'Quality: ' + v.quality, singleMenu('runsView.quality', ['Any', 'Best only', 'Passed completion', 'Failed completion'], v.quality))}
         ${dropdown('runs-date', 'Date: ' + v.date + ' · ' + v.sort,
