@@ -215,8 +215,11 @@
     </nav>`;
   }
 
-  function runRowCells(r) {
-    return `<td><div class="skill-cell"><b>${esc(r.file)}</b><small>${esc(skillLabel(r))} · v${r.version}</small></div></td>
+  // Overview (Figma 01) shows "skill · version" under the test name;
+  // All runs (Figma 01b/01c) shows just the skill.
+  function runRowCells(r, opts = {}) {
+    const sub = opts.version === false ? skillLabel(r) : `${skillLabel(r)} · v${r.version}`;
+    return `<td><div class="skill-cell"><b>${esc(r.file)}</b><small>${esc(sub)}</small></div></td>
       <td>${levelTag(r.level)}</td>
       <td>${esc(r.runsAtLevel)}</td>
       <td>${completeIcon(r.complete)}</td>
@@ -300,7 +303,7 @@
       <section class="card table-card" aria-label="Runs">
         <div class="table-scroll"><table class="table table-runs">
           <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}<th><span class="visually-hidden">Open</span></th></tr></thead>
-          <tbody>${rows.length ? rows.map(r => `<tr class="clickable ${r.id === id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r)}<td class="row-chev"><a href="#/runs/${r.id}" aria-label="Open ${esc(r.file)}">${ic('chevR', 14)}</a></td></tr>`).join('')
+          <tbody>${rows.length ? rows.map(r => `<tr class="clickable ${r.id === id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r, { version: false })}<td class="row-chev"><a href="#/runs/${r.id}" aria-label="Open ${esc(r.file)}">${ic('chevR', 14)}</a></td></tr>`).join('')
             : `<tr><td colspan="10" class="muted" style="text-align:center;height:120px">No runs match these filters.</td></tr>`}</tbody>
         </table></div>
         <div class="table-footer"><span class="count">Showing ${list.length ? start + 1 : 0}–${start + rows.length} of ${list.length} runs</span><span class="spacer"></span>${pagination('runsView', v.page, pages)}</div>
