@@ -1127,11 +1127,16 @@
       case 'up-complete': u.complete = val; u.touched.complete = true; render(); break;
       case 'up-editable': u.editable = val; u.touched.editable = true; render(); break;
       case 'up-cancel': {
-        if (u.runId) { finishUpload(false); break; } // the run is already uploaded
+        if (u.runId) { // the run is already uploaded; only the feedback would be lost
+          askConfirm({ title: 'Leave without feedback?', body: "Your test run is already uploaded. Anything you've added on this step won't be saved.", ok: 'Leave', icon: 'x',
+            fn: () => { state.confirm = null; finishUpload(false); } });
+          break;
+        }
         const dirty = u.step > 1 || u.skills.length || u.prompt || u.video || u.tokens || u.fidelity || u.quality;
         const reset = () => { state.upload = freshUpload(); state.confirm = null; go('#/overview'); };
-        if (!dirty) reset();
-        else askConfirm({ title: 'Discard this test run?', body: "The run details, video and benchmark results you've entered won't be saved.", ok: 'Discard', icon: 'x', fn: reset });
+        askConfirm({ title: 'Discard this test run?',
+          body: dirty ? "The run details, video and benchmark results you've entered won't be saved." : 'You’ll leave the upload page. Nothing has been entered yet.',
+          ok: 'Discard', icon: 'x', fn: reset });
         break;
       }
       case 'up-goto': u.step = Number(val); render(); window.scrollTo(0, 0); break;
