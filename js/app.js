@@ -662,7 +662,7 @@
         <div class="form-footer"><button type="submit" class="btn btn-primary">Review run</button></div>
       </div>
       <aside class="card recorded-card" aria-labelledby="rec-title">
-        <div><h2 class="card-title" id="rec-title">What gets recorded</h2><p class="card-sub">These fill the columns in every test run table</p></div>
+        <h2 class="card-title" id="rec-title">What gets recorded</h2>
         <dl class="recorded-list" id="recorded-list" aria-live="polite">${recordedList(u)}</dl>
       </aside>
     </form>`;
