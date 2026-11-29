@@ -710,7 +710,7 @@
           <textarea class="textarea sm" id="up-change" data-bind="upload.change" placeholder="e.g. ${esc(D.feedbackExample.change)}">${esc(u.change)}</textarea></div>
         <div class="actions-right">
           <button type="button" class="btn btn-secondary" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''}>Suggest prompt (optional)</button>
-          <button type="button" class="btn btn-primary" data-action="up-save">Save run</button></div>
+          <button type="button" class="btn btn-primary" data-action="up-save">Save</button></div>
       </section>
       ${u.suggested ? `<section class="card feedback-card" aria-labelledby="sp-title" id="suggested">
         <div class="suggest-head"><span class="suggest-icon">${ic('sparkle', 16)}</span><h2 class="card-title" id="sp-title">Suggested prompt</h2>${tag('Optional', 'grey')}</div>
