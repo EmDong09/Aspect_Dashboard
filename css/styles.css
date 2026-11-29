@@ -151,6 +151,8 @@ p, h1, h2, h3 { margin: 0; }
   color: var(--brand-primary); line-height: 1.4;
 }
 .link-btn:hover { text-decoration: underline; }
+.link-btn.clear-filters { padding: 8px 4px; }
+.link-btn[disabled] { color: var(--text-muted); opacity: .6; cursor: default; text-decoration: none; }
 .link-danger { color: var(--accent-red); font-size: 15px; font-weight: 600; }
 .link-danger:hover { text-decoration: underline; }
 .ghost-btn {
@@ -288,7 +290,9 @@ p, h1, h2, h3 { margin: 0; }
 .search input { border: 0; outline: 0; background: transparent; flex: 1; min-width: 0; font-size: 16px; color: var(--text-primary); }
 .search input::placeholder { color: var(--text-muted); }
 .search:focus-within { border-color: var(--brand-primary); }
-.search.lg { width: 233px; padding: 11px 14px; border-color: var(--text-primary); border-radius: 10px; }
+/* All runs search: same height as the filter dropdowns beside it. */
+.search.lg { width: 220px; height: 36px; padding: 0 12px; border-color: var(--border-strong); }
+.search.lg input { font-size: 15px; }
 
 /* ---------- Video placeholders ---------- */
 .video {

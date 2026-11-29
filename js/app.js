@@ -331,6 +331,8 @@
       <div class="filters">
         <label class="search lg">${ic('search', 16)}<input id="runs-q" data-bind="runsView.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search runs by name" autocomplete="off"></label>
         ${runFilterMenus('runsView', 'runs')}
+        <span class="spacer"></span>
+        ${clearFiltersBtn('runsView', v)}
       </div>
       <section class="card table-card" aria-label="Runs">
         <div class="table-scroll"><table class="table table-runs">
@@ -346,6 +348,8 @@
     return applyRunFilters(scope === 'deleted' ? deletedRuns() : activeRuns(), state[scope]);
   }
   const filtersActive = v => v.q || v.skills.length || v.level !== 'All' || (v.quality && v.quality !== 'Any') || (v.date && v.date !== 'All time') || (v.sort && v.sort !== 'Newest');
+  // Always shown on the right of the filter row; disabled until a filter or search is set.
+  const clearFiltersBtn = (scope, v) => `<button type="button" class="link-btn clear-filters" data-action="clear-filters" data-scope="${scope}" ${filtersActive(v) ? '' : 'disabled'}>${ic('x', 14)} Clear filters</button>`;
 
   function archiveCard(r) {
     return `<article class="vcard has-hover">
@@ -379,7 +383,7 @@
       <div class="filters">
         ${runFilterMenus('archive', 'archive')}
         <span class="spacer"></span>
-        ${filtersActive(v) ? `<button type="button" class="link-btn" data-action="clear-filters" data-scope="archive">Clear filters</button>` : ''}
+        ${clearFiltersBtn('archive', v)}
       </div>
       ${items.length ? `<section class="video-grid" aria-label="Videos">${items.map(archiveCard).join('')}</section>`
         : `<div class="empty"><b>${v.q.trim() ? `No videos named “${esc(v.q.trim())}”` : 'No videos match these filters'}</b>${v.q.trim() ? 'Check the spelling, or search part of the file name.' : 'Try another skill or level, or clear the filters.'}</div>`}
@@ -404,7 +408,7 @@
       <div class="filters">
         ${runFilterMenus('deleted', 'deleted')}
         <span class="spacer"></span>
-        ${filtersActive(v) ? `<button type="button" class="link-btn" data-action="clear-filters" data-scope="deleted">Clear filters</button>` : ''}
+        ${clearFiltersBtn('deleted', v)}
       </div>
       <div class="alert" role="note">${ic('info', 16)} Deleted videos stay here for 30 days, then they're removed permanently. Restore a video to move it back to the archive with its benchmark results.</div>
       <p class="muted">${list.length === total ? total : list.length + ' of ' + total} deleted video${total === 1 ? '' : 's'}</p>
