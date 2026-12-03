@@ -703,3 +703,10 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+.auth-gate .sidebar { display: none; }
+.auth-gate .main { width: 100%; margin-left: 0; }
+.auth-shell { min-height: 75vh; display: grid; place-items: center; padding: 32px; }
+.auth-card { width: min(100%, 420px); padding: 32px; display: grid; gap: 16px; }
+.auth-card .page-title { margin: 0; }
+.auth-form { display: grid; gap: 12px; }
+.auth-form .btn { margin-top: 8px; }
