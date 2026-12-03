@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="css/styles.css">
   <script src="js/icons.js" defer></script>
   <script src="js/data.js" defer></script>
+  <script src="js/supabase.js" defer></script>
   <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -28,17 +29,18 @@
         <a class="nav-item" href="#/skills" data-nav="skills">Evaluating skills</a>
         <a class="nav-item" href="#/archive" data-nav="archive">Video archive</a>
       </nav>
+      <button type="button" class="nav-item" id="sign-out" data-action="sign-out" hidden>Sign out</button>
       <div class="sidebar-flex"></div>
       <div class="token-spend">
-        <p class="label">Token spend this month</p>
-        <p class="value">$xx of $5,000</p>
-        <div class="token-track" role="img" aria-label="Token spend progress, placeholder"><span></span></div>
+        <p class="label">USD spend this month</p>
+        <p class="value">Not recorded</p>
+        <p class="label">$5,000 budget · uploads record tokens only</p>
       </div>
     </aside>
     <main class="main" id="view" tabindex="-1"></main>
   </div>
   <div class="modal-root" id="modal-root" hidden></div>
   <div class="toast-region" id="toasts" role="status" aria-live="polite"></div>
-  <input type="file" id="file-video" accept="video/mp4,video/quicktime,.mp4,.mov" hidden>
+  <input type="file" id="file-video" accept="video/mp4,.mp4" hidden>
 </body>
 </html>
