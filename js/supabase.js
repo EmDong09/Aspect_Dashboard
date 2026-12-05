@@ -3,7 +3,18 @@
   'use strict';
 
   let configPromise;
+  // The session lives in sessionStorage, so it survives a page refresh but ends when
+  // the tab is closed (or on Sign out).
+  const SESSION_KEY = 'aspect.session';
   let session = null;
+  try { session = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch { session = null; }
+  function setSession(next) {
+    session = next;
+    try {
+      if (next) sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
+      else sessionStorage.removeItem(SESSION_KEY);
+    } catch { /* storage blocked: the session still works until refresh */ }
+  }
 
   async function config() {
     if (!configPromise) {
@@ -26,6 +37,10 @@
 
   async function request(path, options = {}, retry = true) {
     const cfg = await config();
+    // Refresh a stored session that has expired (or is about to) before using it.
+    if (retry && session && session.refresh_token && session.expires_at && Date.now() / 1000 > session.expires_at - 60) {
+      await refreshSession(cfg);
+    }
     const headers = new Headers(options.headers || {});
     headers.set('apikey', cfg.key);
     if (session && session.access_token) headers.set('Authorization', `Bearer ${session.access_token}`);
@@ -53,10 +68,10 @@
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok || !body.access_token) {
-      session = null;
+      setSession(null);
       throw new Error('Your sign-in expired. Please sign in again.');
     }
-    session = body;
+    setSession(body);
   }
 
   async function signIn(email, password) {
@@ -70,7 +85,7 @@
     if (!response.ok || !body.access_token) {
       throw new Error(body.msg || body.message || body.error_description || 'Sign-in failed. Check your email and password.');
     }
-    session = body;
+    setSession(body);
     return body.user;
   }
 
@@ -78,7 +93,7 @@
     try {
       if (session) await request('auth/v1/logout', { method: 'POST' }, false);
     } finally {
-      session = null;
+      setSession(null);
     }
   }
 

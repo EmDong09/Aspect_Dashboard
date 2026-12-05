@@ -891,6 +891,11 @@
   function render() {
     const view = $('#view');
     const app = $('#app');
+    if (!state.authUser && state.authRestoring) { // signed in earlier in this tab: reload data, skip the sign-in card
+      app.classList.add('auth-gate');
+      view.innerHTML = '<section class="auth-shell"><p class="muted" role="status">Loading dashboard…</p></section>';
+      return;
+    }
     if (!state.authUser) {
       app.classList.add('auth-gate');
       view.innerHTML = `<section class="auth-shell"><div class="card auth-card">
@@ -1788,5 +1793,16 @@
   window.addEventListener('hashchange', onRoute);
   window.addEventListener('resize', balanceSkillsTable);
   if (!location.hash) history.replaceState(null, '', '#/overview');
+  const restoredUser = window.ASPECT_SUPABASE.currentUser();
+  if (restoredUser) state.authRestoring = true;
   onRoute();
+  if (restoredUser) {
+    loadDashboardData(restoredUser)
+      .then(() => { state.authUser = restoredUser; })
+      .catch(async error => {
+        await window.ASPECT_SUPABASE.signOut().catch(() => {});
+        state.authError = error.message || 'Please sign in again.';
+      })
+      .finally(() => { state.authRestoring = false; render(); });
+  }
 })();
