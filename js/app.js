@@ -464,7 +464,7 @@
       body = state.skillsEdit.rows.map((row, i) => {
         if (row.removed) {
           return `<tr class="is-removed"><td><span class="struck">${esc(row.orig)}</span></td><td>${esc(row.skillType)}</td><td>${esc(row.skill.tests)}</td>
-            <td><div class="tag-row">${row.skill.levels.map(levelTag).join('')}</div></td><td>${esc(row.skill.best)}</td><td>${esc(row.skill.cost)}</td><td>${esc(row.skill.last)}</td>
+            <td><div class="tag-row">${row.skill.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div></td><td>${esc(row.skill.best)}</td><td>${esc(row.skill.cost)}</td><td>${esc(row.skill.last)}</td>
             <td style="text-align:right"><button type="button" class="link-btn" data-action="undo-remove" data-index="${i}">Undo</button></td></tr>`;
         }
         const s = row.skill;
@@ -472,7 +472,7 @@
           <td><input class="name-input" id="skill-name-${i}" data-bind-skill="${i}" value="${esc(row.name)}" aria-label="Skill name" placeholder="new-skill-name" autocomplete="off"></td>
           <td><select class="input" data-skill-type="${i}" aria-label="Tier for ${esc(row.name || 'new skill')}">${['Pipeline', 'Technique', 'Workflow'].map(type => `<option value="${type}" ${row.skillType === type ? 'selected' : ''}>${type}</option>`).join('')}</select></td>
           <td>${s ? esc(s.tests) : '<span class="muted">—</span>'}</td>
-          <td>${s ? `<div class="tag-row">${s.levels.map(levelTag).join('')}</div>` : '<span class="muted">—</span>'}</td>
+          <td>${s ? `<div class="tag-row">${s.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div>` : '<span class="muted">—</span>'}</td>
           <td>${s ? esc(s.best) : '<span class="muted">—</span>'}</td><td>${s ? esc(s.cost) : '<span class="muted">—</span>'}</td>
           <td class="muted">${s ? esc(s.last) : '—'}</td>
           <td style="text-align:right"><button type="button" class="icon-btn" data-action="remove-skill" data-index="${i}" aria-label="Remove ${esc(row.name || 'new skill')}">${ic('trash', 16)}</button></td></tr>`;
