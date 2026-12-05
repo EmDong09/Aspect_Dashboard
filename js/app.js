@@ -881,7 +881,7 @@
     if (!state.authUser) {
       app.classList.add('auth-gate');
       view.innerHTML = `<section class="auth-shell"><div class="card auth-card">
-        <img src="assets/aspect-mark.svg" alt="" width="32" height="27">
+        <div class="auth-logo" role="img" aria-label="Aspect"><svg width="27" height="22" viewBox="0 0 27 22" fill="currentColor" aria-hidden="true"><path d="M4.49167 0H26.3607V12.3095L22.3012 16.1071V6.02381H4.49167V0Z"/><path d="M0.0392857 10.0833L4.09881 6.0238V16.2381H22.0393V22H0.0392857V10.0833Z"/></svg><span>aspect</span></div>
         <h1 class="page-title">Sign in to Aspect</h1>
         <p class="muted">Use your approved dashboard account.</p>
         ${state.authError ? `<p class="field-error" role="alert">${esc(state.authError)}</p>` : ''}
