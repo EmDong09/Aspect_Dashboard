@@ -501,13 +501,12 @@
           <span class="spacer"></span>
           ${editing ? '' : `<label class="search skills-search">${ic('search', 16)}<input id="skills-q" data-bind="skillsView.q" data-live value="${esc(state.skillsView.q)}" placeholder="Search skills" aria-label="Search skills by name or description" autocomplete="off"></label>`}
           ${editing
-            ? `<button type="button" class="btn btn-secondary" data-action="cancel-edit" ${state.skillsSaving ? 'disabled' : ''}>Cancel</button><button type="button" class="btn btn-primary" data-action="save-skills" ${state.skillsSaving ? 'disabled' : ''}>${state.skillsSaving ? 'Saving…' : 'Save changes'}</button>`
+            ? `<button type="button" class="link-btn add-skill-btn" data-action="add-skill" ${state.skillsSaving ? 'disabled' : ''}>${ic('plus', 14)} Add skill</button><button type="button" class="btn btn-secondary" data-action="cancel-edit" ${state.skillsSaving ? 'disabled' : ''}>Cancel</button><button type="button" class="btn btn-primary" data-action="save-skills" ${state.skillsSaving ? 'disabled' : ''}>${state.skillsSaving ? 'Saving…' : 'Save changes'}</button>`
             : `<button type="button" class="btn btn-secondary btn-sm" data-action="edit-skills">${ic('pencil', 14)} Edit skills</button>`}
         </div>
         <div class="table-scroll"><table class="table skills-table ${editing ? '' : 'with-desc'}">
           <thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join('')}${editing ? '<th><span class="visually-hidden">Remove</span></th>' : ''}</tr></thead>
           <tbody>${body}</tbody></table></div>
-        ${editing ? `<div class="add-row"><button type="button" class="link-btn" data-action="add-skill">${ic('plus', 14)} Add skill</button></div>` : ''}
       </section>
       ${editing ? `<div class="alert" role="note">${ic('info', 16)} Removing a skill moves every test run tagged only with that skill to Recently deleted. Runs that also include other skills stay in the archive.</div>` : ''}`;
   }
@@ -1537,8 +1536,9 @@
       }
       case 'undo-remove': state.skillsEdit.rows[Number(el.dataset.index)].removed = false; render(); break;
       case 'add-skill': {
-        state.skillsEdit.rows.push({ skill: null, name: '', orig: '', desc: '', skillType: 'Technique', removed: false });
-        render(); const f = $('#skill-name-' + (state.skillsEdit.rows.length - 1)); f && f.focus(); break;
+        // New rows go at the top, right under the button, so there's no scrolling to reach them.
+        state.skillsEdit.rows.unshift({ skill: null, name: '', orig: '', desc: '', skillType: 'Technique', removed: false });
+        render(); const f = $('#skill-name-0'); f && f.focus(); break;
       }
 
       case 'focus-skill-input':
