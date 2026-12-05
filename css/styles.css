@@ -67,10 +67,10 @@ p, h1, h2, h3 { margin: 0; }
 .app.no-sidebar { background: var(--bg-canvas); }
 .sidebar {
   position: sticky; top: 0; flex: none; width: var(--sidebar-w); height: 100vh;
-  display: flex; flex-direction: column; gap: 4px; padding: 28px 16px;
+  display: flex; flex-direction: column; gap: 4px; padding: 36px 16px 28px; /* logo centered on the page title */
   background: var(--bg-sidebar); overflow-y: auto;
 }
-.logo { display: flex; align-items: center; gap: 10px; padding: 0 8px; margin-bottom: 28px; color: #fff; }
+.logo { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; margin-bottom: 24px; color: #fff; } /* first nav item lines up with the Day/Week/Month filter */
 .logo img { width: 27px; height: 22px; }
 .logo span { font-size: 24px; font-weight: 600; line-height: 1.4; }
 .nav-item {
