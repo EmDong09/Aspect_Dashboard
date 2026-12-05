@@ -591,6 +591,17 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
   width: 214px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 8px; font-size: 15px; font-weight: 600; outline: 0;
 }
 .skills-table .name-input:focus { border-color: var(--brand-primary); box-shadow: 0 0 0 1px var(--brand-primary); }
+.skills-table .skill-edit { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
+.skills-table .desc-input {
+  display: block; width: 214px; padding: 6px 10px; border: 1px solid var(--border-default); border-radius: 8px; font: inherit; font-size: 14px; line-height: 1.45;
+  color: var(--text-secondary); outline: 0; resize: none; white-space: normal;
+}
+@media (min-width: 1400px) { .skills-table .skill-edit .name-input, .skills-table .desc-input { width: 270px; } }
+.skills-table .desc-input::placeholder { color: var(--text-muted); }
+.skills-table .desc-input:focus { border-color: var(--brand-primary); box-shadow: 0 0 0 1px var(--brand-primary); color: var(--text-primary); }
+/* Upload: optional one-line descriptions for skills typed in as new */
+.new-skill-descs { display: grid; gap: 12px; margin-top: 14px; }
+.new-skill-descs .field-label .field-hint { font-weight: 400; }
 /* Tier dropdown in Edit skills: same size as the name field, with its arrow inset from the edge. */
 .skills-table select.input {
   -webkit-appearance: none; appearance: none; width: 150px; padding: 6px 34px 6px 10px; border-radius: 8px; font-size: 15px; line-height: 1.4; cursor: pointer;

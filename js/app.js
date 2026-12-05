@@ -14,7 +14,8 @@
     return {
       step: 1, skills: [], skillQuery: '', level: 'Single', tokens: '', prompt: '', video: null,
       complete: 'Pass', editable: 'Yes', fidelity: '', quality: '', runsAtLevel: null, uploaded: todayIso(), errors: {}, touched: {},
-      runId: null, compareId: null, liked: '', change: '', suggested: false, editingPrompt: false, improved: ''
+      runId: null, compareId: null, liked: '', change: '', suggested: false, editingPrompt: false, improved: '',
+      newSkillDescs: {} // optional one-line descriptions for skills added in this upload
     };
   }
 
@@ -482,7 +483,8 @@
         }
         const s = row.skill;
         return `<tr>
-          <td><input class="name-input" id="skill-name-${i}" data-bind-skill="${i}" value="${esc(row.name)}" aria-label="Skill name" placeholder="new-skill-name" autocomplete="off"></td>
+          <td><div class="skill-edit"><input class="name-input" id="skill-name-${i}" data-bind-skill="${i}" value="${esc(row.name)}" aria-label="Skill name" placeholder="New skill name" autocomplete="off">
+            <textarea class="desc-input" id="skill-desc-${i}" data-bind-skill-desc="${i}" rows="3" aria-label="Short description for ${esc(row.name || 'new skill')}" placeholder="Short description" maxlength="160">${esc(row.desc || '')}</textarea></div></td>
           <td><select class="input" data-skill-type="${i}" aria-label="Tier for ${esc(row.name || 'new skill')}">${['Pipeline', 'Technique', 'Workflow'].map(type => `<option value="${type}" ${row.skillType === type ? 'selected' : ''}>${type}</option>`).join('')}</select></td>
           <td>${s ? esc(s.tests) : '<span class="muted">—</span>'}</td>
           <td>${s ? `<div class="tag-row">${s.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div>` : '<span class="muted">—</span>'}</td>
@@ -639,6 +641,7 @@
     const names = state.skills.map(s => s.name).concat(u.skills.filter(n => !state.skills.some(s => s.name === n)));
     const shown = names.filter(n => !q || n.toLowerCase().includes(q.toLowerCase()));
     const canAdd = q && !names.some(n => skillKey(n) === skillKey(q));
+    const newSkills = u.skills.filter(n => !state.skills.some(s => s.name === n));
     const menu = `<div class="menu ms-menu" role="listbox" aria-multiselectable="true" aria-label="Skills">
       <div class="menu-list">${shown.map(n => {
         const on = u.skills.includes(n);
@@ -674,6 +677,10 @@
               ${open ? menu : ''}
             </div>
             ${fieldError(err.skills)}
+            ${newSkills.length ? `<div class="new-skill-descs">${newSkills.map((n, i) => `<div class="field">
+              <label class="field-label" for="up-new-desc-${i}">Short description for “${esc(n)}” <span class="field-hint">(optional)</span></label>
+              <input class="input" id="up-new-desc-${i}" data-new-skill-desc="${esc(n)}" value="${esc(u.newSkillDescs[n] || '')}" maxlength="160" placeholder="What this skill does, in one line" autocomplete="off"></div>`).join('')}
+              <p class="field-hint">New skills are added to Evaluating skills when you upload this run.</p></div>` : ''}
           </div>
           <div class="field-row">
             <div class="field"><span class="field-label" id="lvl-label">Level</span>${segmented('Level', 'lvl-label', 'up-level', D.levels, u.level)}</div>
@@ -1213,19 +1220,20 @@
         }
         const name = row.name.trim();
         if (!name) continue;
+        const description = (row.desc || '').trim();
         const skillType = ['Pipeline', 'Technique', 'Workflow'].includes(row.skillType) ? row.skillType : 'Technique';
         if (row.skill) {
-          if (name !== row.orig || skillType !== row.skill.skillType) {
+          if (name !== row.orig || skillType !== row.skill.skillType || description !== (row.skill.desc || '')) {
             await api.request(`rest/v1/skills?id=eq.${encodeURIComponent(row.skill.id)}`, {
               method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-              body: JSON.stringify({ name, slug: slugFor(name), skill_type: skillType, updated_at: new Date().toISOString() })
+              body: JSON.stringify({ name, slug: slugFor(name), description: description || null, skill_type: skillType, updated_at: new Date().toISOString() })
             });
           }
         } else {
           await api.request('rest/v1/skills', {
             method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
             body: JSON.stringify({
-              id: crypto.randomUUID(), slug: slugFor(name), name, skill_type: skillType,
+              id: crypto.randomUUID(), slug: slugFor(name), name, description: description || null, skill_type: skillType,
               owner: state.authUser.email || null, status: 'draft'
             })
           });
@@ -1288,10 +1296,11 @@
       // uses: Technique tier, draft status), so the run can be linked to them.
       for (const name of u.skills) {
         if (state.skills.some(skill => skill.name === name)) continue;
-        const skill = { id: crypto.randomUUID(), name, skillType: 'Technique', desc: '', status: 'draft', tests: '0', levels: [], best: '—', cost: '—', last: '—' };
+        const desc = (u.newSkillDescs[name] || '').trim();
+        const skill = { id: crypto.randomUUID(), name, skillType: 'Technique', desc, status: 'draft', tests: '0', levels: [], best: '—', cost: '—', last: '—' };
         await window.ASPECT_SUPABASE.request('rest/v1/skills', {
           method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-          body: JSON.stringify({ id: skill.id, slug: skillKey(name), name, skill_type: skill.skillType, owner: state.authUser.email || null, status: skill.status })
+          body: JSON.stringify({ id: skill.id, slug: skillKey(name), name, description: desc || null, skill_type: skill.skillType, owner: state.authUser.email || null, status: skill.status })
         });
         state.skills.push(skill);
         state.skills.sort((a, b) => a.name.localeCompare(b.name));
@@ -1505,7 +1514,7 @@
       case 'confirm-ok': { const fn = state.confirm.fn; fn(); renderModal(); break; }
 
       case 'edit-skills':
-        state.skillsEdit = { rows: state.skills.map(s => ({ skill: s, name: s.name, orig: s.name, skillType: s.skillType || 'Technique', removed: false })) };
+        state.skillsEdit = { rows: state.skills.map(s => ({ skill: s, name: s.name, orig: s.name, desc: s.desc || '', skillType: s.skillType || 'Technique', removed: false })) };
         render(); { const f = $('#skill-name-0'); f && f.focus(); } break;
       case 'clear-skills-search': state.skillsView.q = ''; render(); { const i = $('#skills-q'); i && i.focus(); } break;
       case 'cancel-edit': state.skillsEdit = null; render(); break;
@@ -1528,7 +1537,7 @@
       }
       case 'undo-remove': state.skillsEdit.rows[Number(el.dataset.index)].removed = false; render(); break;
       case 'add-skill': {
-        state.skillsEdit.rows.push({ skill: null, name: '', orig: '', skillType: 'Technique', removed: false });
+        state.skillsEdit.rows.push({ skill: null, name: '', orig: '', desc: '', skillType: 'Technique', removed: false });
         render(); const f = $('#skill-name-' + (state.skillsEdit.rows.length - 1)); f && f.focus(); break;
       }
 
@@ -1630,6 +1639,10 @@
       if ('live' in el.dataset) render();
     } else if (el.dataset.bindSkill != null) {
       state.skillsEdit.rows[Number(el.dataset.bindSkill)].name = el.value;
+    } else if (el.dataset.bindSkillDesc != null) {
+      state.skillsEdit.rows[Number(el.dataset.bindSkillDesc)].desc = el.value;
+    } else if (el.dataset.newSkillDesc != null) {
+      state.upload.newSkillDescs[el.dataset.newSkillDesc] = el.value;
     }
   });
 
