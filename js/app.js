@@ -1262,15 +1262,14 @@
   async function uploadRun() {
     const u = state.upload;
     if (u.saving) return;
-    const selectedSkills = u.skills.map(name => state.skills.find(skill => skill.name === name)).filter(Boolean);
-    if (!u.video || !u.video.file || selectedSkills.length !== u.skills.length) {
-      toast('Choose an MP4 and select skills that exist in the dashboard.');
+    if (!u.video || !u.video.file) {
+      toast('Choose the MP4 for this test run.');
       return;
     }
     const v = nextVersion(u);
     const runId = crypto.randomUUID();
     const storageKey = `${state.authUser.id}/${runId}/output.mp4`;
-    const skillIds = selectedSkills.map(skill => skill.id);
+    let skillIds = [];
     const matchingRuns = activeRuns().filter(r => r.level === u.level && sameSkillSet(r.skills, u.skills));
     const target = matchingRuns.find(r => r.best) || matchingRuns[0] || null;
     u.saving = true;
@@ -1280,6 +1279,19 @@
     try {
       await window.ASPECT_SUPABASE.uploadVideo(storageKey, u.video.file);
       fileUploaded = true;
+      // Skills typed in as new are added to the skills table first (same insert Edit skills
+      // uses: Technique tier, draft status), so the run can be linked to them.
+      for (const name of u.skills) {
+        if (state.skills.some(skill => skill.name === name)) continue;
+        const skill = { id: crypto.randomUUID(), name, skillType: 'Technique', desc: '', status: 'draft', tests: '0', levels: [], best: '—', cost: '—', last: '—' };
+        await window.ASPECT_SUPABASE.request('rest/v1/skills', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ id: skill.id, slug: skillKey(name), name, skill_type: skill.skillType, owner: state.authUser.email || null, status: skill.status })
+        });
+        state.skills.push(skill);
+        state.skills.sort((a, b) => a.name.localeCompare(b.name));
+      }
+      skillIds = u.skills.map(name => state.skills.find(skill => skill.name === name).id);
       const saved = await window.ASPECT_SUPABASE.request('rest/v1/test_runs?select=*', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
