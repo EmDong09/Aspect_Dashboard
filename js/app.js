@@ -614,7 +614,7 @@
     const f = fidelityValue(u), q = qualityValue(u), tok = toNumber(u.tokens);
     const rows = [
       ['Skill', u.skills.length ? u.skills.join(', ') : ''],
-      ['Level', u.touched.level ? u.level : ''],
+      ['Level', u.level], // Single is selected by default, so it counts as answered
       ['Runs at level', null],
       ['Complete', u.touched.complete ? u.complete : ''],
       ['Fidelity', inRange(f, 100) ? f + '%' : ''],
