@@ -914,7 +914,23 @@
     $('#app').classList.toggle('no-sidebar', page === 'runs');
     const signOut = $('#sign-out');
     if (signOut) signOut.hidden = false;
+    balanceSkillsTable();
     renderModal();
+  }
+
+  // Evaluating skills: size each column to its content, then share the leftover width
+  // equally so the gaps between columns come out even. Layout only; no data involved.
+  function balanceSkillsTable() {
+    const table = document.querySelector('.skills-table');
+    if (!table || !table.tHead) return;
+    const ths = [...table.tHead.rows[0].cells];
+    ths.forEach(th => { th.style.width = ''; });
+    table.style.width = 'auto'; table.style.minWidth = '0';
+    const natural = ths.map(th => th.getBoundingClientRect().width);
+    table.style.width = ''; table.style.minWidth = '';
+    const spare = table.parentElement.clientWidth - natural.reduce((a, b) => a + b, 0);
+    if (spare <= 0) return;
+    ths.forEach((th, i) => { th.style.width = `${natural[i] + spare / ths.length}px`; });
   }
 
   async function loadDashboardData(user) {
@@ -1746,6 +1762,7 @@
     document.addEventListener(type, e => { if (e.target.closest && e.target.closest('[data-real-player]')) syncRealPlayer(); }, true));
 
   window.addEventListener('hashchange', onRoute);
+  window.addEventListener('resize', balanceSkillsTable);
   if (!location.hash) history.replaceState(null, '', '#/overview');
   onRoute();
 })();
