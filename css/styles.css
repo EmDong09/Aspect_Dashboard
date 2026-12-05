@@ -586,7 +586,7 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 .skills-table.with-desc .skill-cell .desc { line-height: 1.45; }
 /* Descriptions wrap at a readable width; balanceSkillsTable() in app.js then shares the
    leftover width equally between columns so the gaps come out even. */
-.skills-table.with-desc .skill-cell .desc { max-width: 340px; }
+.skills-table.with-desc .skill-cell .desc { max-width: 400px; }
 .skills-table .name-input {
   width: 214px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 8px; font-size: 15px; font-weight: 600; outline: 0;
 }
