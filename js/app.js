@@ -1793,16 +1793,30 @@
   window.addEventListener('hashchange', onRoute);
   window.addEventListener('resize', balanceSkillsTable);
   if (!location.hash) history.replaceState(null, '', '#/overview');
-  const restoredUser = window.ASPECT_SUPABASE.currentUser();
-  if (restoredUser) state.authRestoring = true;
+  // Stay signed in across a refresh of the same tab (see restoreSession in supabase.js).
+  const IDLE_MESSAGE = 'You were signed out after 30 minutes of inactivity.';
+  state.authRestoring = !!window.ASPECT_SUPABASE.currentUser();
   onRoute();
-  if (restoredUser) {
-    loadDashboardData(restoredUser)
-      .then(() => { state.authUser = restoredUser; })
-      .catch(async error => {
-        await window.ASPECT_SUPABASE.signOut().catch(() => {});
-        state.authError = error.message || 'Please sign in again.';
-      })
-      .finally(() => { state.authRestoring = false; render(); });
-  }
+  window.ASPECT_SUPABASE.restoreSession().then(async ({ user, reason }) => {
+    if (reason === 'idle') state.authError = IDLE_MESSAGE;
+    if (!user) return;
+    try {
+      await loadDashboardData(user);
+      state.authUser = user;
+    } catch (error) {
+      await window.ASPECT_SUPABASE.signOut().catch(() => {});
+      state.authError = error.message || 'Please sign in again.';
+    }
+  }).finally(() => { state.authRestoring = false; render(); });
+  // Activity keeps the sign-in alive; 30 minutes without any signs the tab out.
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(type =>
+    window.addEventListener(type, () => window.ASPECT_SUPABASE.markActive(), { passive: true, capture: true }));
+  const checkIdle = () => {
+    if (!state.authUser || !window.ASPECT_SUPABASE.idleExpired()) return;
+    window.ASPECT_SUPABASE.signOut().catch(() => {}).finally(() => {
+      state.authUser = null; state.runs = []; state.skills = []; state.confirm = null; state.authError = IDLE_MESSAGE; render();
+    });
+  };
+  setInterval(checkIdle, 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIdle(); });
 })();

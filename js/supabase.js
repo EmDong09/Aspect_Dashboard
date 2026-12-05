@@ -3,17 +3,69 @@
   'use strict';
 
   let configPromise;
-  // The session lives in sessionStorage, so it survives a page refresh but ends when
-  // the tab is closed (or on Sign out).
+  // Sign-in survives only a refresh of the same tab. It is kept in sessionStorage and
+  // dropped when: the tab closes, the page is opened any other way than a reload
+  // (reopening the site, restoring a closed tab), the tab is a duplicate of a signed-in
+  // tab, the tab has been inactive for IDLE_MS, or the person signs out.
   const SESSION_KEY = 'aspect.session';
+  const ACTIVE_KEY = 'aspect.lastActive';
+  const TAB_KEY = 'aspect.tabId';
+  const IDLE_MS = 30 * 60 * 1000;
+  const store = {
+    get(key) { try { return sessionStorage.getItem(key); } catch { return null; } },
+    set(key, value) { try { sessionStorage.setItem(key, value); } catch { /* storage blocked */ } },
+    remove(key) { try { sessionStorage.removeItem(key); } catch { /* storage blocked */ } }
+  };
   let session = null;
-  try { session = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch { session = null; }
+  try { session = JSON.parse(store.get(SESSION_KEY) || 'null'); } catch { session = null; }
+  let lastActive = Number(store.get(ACTIVE_KEY)) || 0;
   function setSession(next) {
     session = next;
-    try {
-      if (next) sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
-      else sessionStorage.removeItem(SESSION_KEY);
-    } catch { /* storage blocked: the session still works until refresh */ }
+    if (next) { store.set(SESSION_KEY, JSON.stringify(next)); markActive(true); }
+    else store.remove(SESSION_KEY);
+  }
+  function markActive(force) {
+    const now = Date.now();
+    if (!force && now - lastActive < 5000) return;
+    lastActive = now;
+    store.set(ACTIVE_KEY, String(now));
+  }
+  const idleExpired = () => !!session && Date.now() - lastActive > IDLE_MS;
+
+  // Each tab has an id. A duplicated tab copies it, so on load we ask other open tabs
+  // whether they already own it; if one answers, this tab is a duplicate.
+  let tabId = store.get(TAB_KEY);
+  const channel = 'BroadcastChannel' in window ? new BroadcastChannel('aspect-tabs') : null;
+  if (channel) channel.onmessage = e => { if (e.data && e.data.type === 'who' && e.data.id === tabId) channel.postMessage({ type: 'mine', id: tabId }); };
+  function isDuplicateTab() {
+    if (!channel || !tabId) return Promise.resolve(false);
+    return new Promise(resolve => {
+      const ask = tabId;
+      const listener = e => { if (e.data && e.data.type === 'mine' && e.data.id === ask) finish(true); };
+      const finish = result => { clearTimeout(timer); channel.removeEventListener('message', listener); resolve(result); };
+      const timer = setTimeout(() => finish(false), 250);
+      channel.addEventListener('message', listener);
+      channel.postMessage({ type: 'who', id: ask });
+    });
+  }
+  function newTabId() { tabId = (crypto.randomUUID && crypto.randomUUID()) || String(Math.random()).slice(2); store.set(TAB_KEY, tabId); }
+
+  // Called once on page load. Resolves to the signed-in user when this load is a
+  // refresh of the same, recently active tab; otherwise clears the stored session.
+  async function restoreSession() {
+    if (!session) { if (!tabId) newTabId(); return { user: null }; }
+    const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    const isReload = nav ? nav.type === 'reload' : !!(performance.navigation && performance.navigation.type === 1);
+    const idle = idleExpired();
+    const duplicate = isReload && !idle ? await isDuplicateTab() : false;
+    if (!isReload || idle || duplicate) {
+      setSession(null);
+      newTabId();
+      return { user: null, reason: isReload && idle ? 'idle' : null };
+    }
+    if (!tabId) newTabId();
+    markActive(true);
+    return { user: session.user || null };
   }
 
   async function config() {
@@ -37,6 +89,7 @@
 
   async function request(path, options = {}, retry = true) {
     const cfg = await config();
+    markActive();
     // Refresh a stored session that has expired (or is about to) before using it.
     if (retry && session && session.refresh_token && session.expires_at && Date.now() / 1000 > session.expires_at - 60) {
       await refreshSession(cfg);
@@ -127,6 +180,9 @@
 
   window.ASPECT_SUPABASE = {
     request,
+    restoreSession,
+    markActive,
+    idleExpired,
     signIn,
     signOut,
     currentUser,
