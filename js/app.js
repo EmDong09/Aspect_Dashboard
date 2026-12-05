@@ -1356,9 +1356,18 @@
     const u = state.upload;
     switch (a) {
       case 'sign-out':
-        window.ASPECT_SUPABASE.signOut().finally(() => {
-          state.authUser = null; state.runs = []; state.skills = []; state.authError = ''; render();
-        });
+        // Ask first; the sign-out itself is unchanged and only runs after confirming.
+        state.confirm = {
+          icon: 'logOut', title: 'Sign out of Aspect?', ok: 'Sign out',
+          body: 'You’ll need to sign in again to view runs or upload tests. Any upload in progress will be lost.',
+          fn: () => {
+            state.confirm = null;
+            window.ASPECT_SUPABASE.signOut().finally(() => {
+              state.authUser = null; state.runs = []; state.skills = []; state.authError = ''; render();
+            });
+          }
+        };
+        renderModal();
         break;
       case 'range': state.overview.range = val; render(); break;
       case 'toggle-menu': {
