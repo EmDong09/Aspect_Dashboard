@@ -4,24 +4,36 @@ A clickable front-end prototype of **Aspect**, an internal benchmarking dashboar
 
 It is built from the *Aspect Dashboard* Figma file (latest page "V3 layout"). Colors, type, spacing, radii and icons come straight from that file's variables and layers.
 
-## Run it
+## Run it locally
 
-There is no build step and no dependencies. Serve the folder with any static server:
+The dashboard uses Node.js 24+ and has no npm dependencies or build step.
 
-```sh
-python3 -m http.server 5173
-# open http://localhost:5173
-```
+1. Copy `.env.example` to `.env`.
+2. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env`. Get these from the Supabase project; never commit `.env` or put a secret key in the browser.
+3. Start the local server:
 
-Opening `index.html` directly from disk also works. The only external request is the Instrument Sans font from Google Fonts; without it, the page falls back to the system sans-serif.
+   ```sh
+   node --env-file=.env server.mjs
+   ```
+
+4. Open <http://127.0.0.1:5173>.
+
+Do not open `index.html` directly or use a static-only server; the app needs `/api/config` to read its local settings. For Vercel, set the same two environment variable names in the project settings.
+
+## Supabase setup
+
+- Apply `database/schema.sql` from the Aspect harness repository.
+- Create a **private** Storage bucket named `benchmark-videos`, restricted to `video/mp4`. The Free plan allows uploads up to 50 MB per file.
+- Users must exist in Supabase Auth and have a row in `public.dashboard_members` before they can sign in.
+- The browser uses the publishable key with authenticated user sessions. Do not use a Supabase secret key in this app.
 
 ## Screens
 
 | Route | Figma frame | What works |
 | --- | --- | --- |
-| `#/overview` | 01 · Overview | Day/Week/Month/Year/All toggle, KPI cards, 10 most recent runs. Each row opens the run detail. |
+| `#/overview` | 01 · Overview | Day/Week/Month/Year/All toggle, live run-count, average-token and completion metrics, and up to 10 recent runs in the selected range. Each row opens the run detail. |
 | `#/runs` | 01b · All runs | Search, Skill/Level/Quality/Date filters, sort, pagination, Export CSV of the filtered rows. |
-| `#/runs/:id` | 01c · Run detail | Run modal with a placeholder player, prompt, benchmark results and "Open in archive". |
+| `#/runs/:id` | 01c · Run detail | Run modal with private video playback, prompt, benchmark results and "Open in archive". |
 | `#/upload` | 02, 02b, 03, 04b, 05, 05b | Four steps. **Enter run**: run details (skills with add-new, level, token cost, prompt, drag-and-drop video) and benchmark results from local testing (Complete, Editable, Fidelity %, Quality / 5). **Review & upload**: run info and results as cards; Upload run saves the run. **Quality check**: compare against the current best for that skill and level. **Feedback**: what you liked and what to change, plus an optional suggested prompt you can edit and copy. |
 | `#/skills` | 06b, 06d | Skills table with descriptions, **Edit skills** (rename, remove with undo, add, save, cancel). |
 | `#/archive` | 07 to 07g | Video grid, multi-skill filter with search, level filter with "Best runs only", tag tooltips, hover state, preview modal, delete with confirmation. |
@@ -30,17 +42,16 @@ Opening `index.html` directly from disk also works. The only external request is
 ### Behavior worth knowing
 
 - **Benchmark results are entered by hand** from local testing. Skill(s), Fidelity (0–100) and Quality (0–5) are required; the form flags anything missing or out of range. Runs at level and the upload date fill in automatically.
-- **Uploading a run** adds it to Overview, All runs and the archive. If that skill and level already has a best run, Quality check asks which is better and moves the **Best** tag accordingly. If not, the new run becomes Best and the flow goes straight to Feedback. Cancel after uploading keeps the run and skips the feedback.
+- **Uploading a run** stores the MP4 in the private bucket and saves run details and skill links in Postgres. If that skill set and level already has a best run, Quality check asks which is better; otherwise, the new run becomes Best. Feedback is saved when submitted.
 - **Removing a skill** moves runs tagged *only* with that skill to Recently deleted. This matches the warning in the Figma file. **Renaming a skill** updates every run that uses it.
 - **Escape** closes menus and dialogs. Focus stays inside open dialogs, and every control works from the keyboard.
 
-## What is placeholder
+## Data behavior and limits
 
-- **Benchmark numbers** keep the Figma placeholders: `xx`, `xx%`, `x.x / 5`, `xxK`, `$x.xx`. They mark where real results will appear.
-- **Skill names, file names, levels and dates** mirror the Figma screens. Prompts and feedback beyond the lower-third example are sample text.
+- **Run and skill data comes from Supabase after sign-in.** Overview metrics are calculated from saved runs in the selected time range. An empty range shows zero runs and unavailable averages; prototype run samples are not shown.
+- **Run uploads collect token counts, not dollar costs.** The monthly USD spend card therefore says it is not recorded; `$5,000` is the reference budget, not a calculated spend total.
 - **The suggested prompt** on the Feedback step is fixed sample text from the Figma file; nothing generates it.
-- **Videos are gray placeholders.** Play animates the progress bar over the 6-second duration. Download shows a notice.
-- **State lives in memory** and resets on reload.
+- **Sign-in tokens are held in memory.** After a page reload, sign in again.
 
 ## Files
 
@@ -48,7 +59,10 @@ Opening `index.html` directly from disk also works. The only external request is
 index.html        App shell: sidebar, view, modal and toast regions
 css/styles.css    Design tokens (Figma variables) and all component styles
 js/icons.js       Icon set exported from the Figma icon/* layers
-js/data.js        Sample skills and runs
+js/data.js        Prototype-only copy and UI defaults
+js/supabase.js    Auth, PostgREST and private Storage requests
 js/app.js         Router, views, upload flow, modals and interactions
+server.mjs        Local static server and runtime config endpoint
+api/config.js     Vercel runtime config endpoint
 assets/           Aspect mark and favicon
 ```

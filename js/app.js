@@ -21,6 +21,9 @@
   const state = {
     runs: D.runs,
     skills: D.skills,
+    authUser: null,
+    authError: '',
+    authLoading: false,
     overview: { range: 'Week' },
     runsView: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1 },
     archive: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: PAGE_SIZE },
@@ -48,6 +51,17 @@
     let h = Number(m[1] || 0) % 12; if (m[3] === 'pm') h += 12;
     d.setHours(h, Number(m[2] || 0));
     return d.getTime();
+  }
+  function overviewRuns() {
+    const runs = activeRuns();
+    const range = state.overview.range;
+    if (range === 'All') return runs;
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (range === 'Week') start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    else if (range === 'Month') start.setDate(1);
+    else if (range === 'Year') { start.setMonth(0, 1); }
+    return runs.filter(run => ts(run) >= start.getTime() && ts(run) <= now.getTime());
   }
   function todayIso() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function nowTime(at) { const d = at || new Date(); let h = d.getHours(); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + String(d.getMinutes()).padStart(2, '0') + ap; }
@@ -157,7 +171,7 @@
   function realPlayer(v) {
     return `<div class="player-card" data-real-player>
       <div class="video real-video" data-player="real" data-action="real-play">
-        <video src="${v.url}" preload="metadata" playsinline${v.thumb ? ` poster="${v.thumb}"` : ''}></video>
+        <video src="${esc(v.url)}" preload="metadata" playsinline${v.thumb ? ` poster="${esc(v.thumb)}"` : ''}></video>
         <div class="video-overlay">
           <button type="button" class="play-btn" data-action="real-play" aria-label="Play">${ic('play', 18)}</button>
           <span class="filename">${esc(v.name)}</span>
@@ -264,26 +278,33 @@
 
   function viewOverview() {
     const range = state.overview.range;
-    const vs = { Day: 'vs yesterday', Week: 'vs last week', Month: 'vs last month', Year: 'vs last year', All: '' }[range];
+    const runs = overviewRuns();
+    const tokenCounts = runs.map(run => toNumber(run.tokens)).filter(Number.isFinite);
+    const averageTokens = tokenCounts.length
+      ? formatTokenCount(tokenCounts.reduce((sum, count) => sum + count, 0) / tokenCounts.length)
+      : '—';
+    const completionRate = runs.length
+      ? Math.round(runs.filter(run => run.complete === 'Pass').length / runs.length * 100) + '%'
+      : '—';
     const kpis = [
-      ['Total test runs', 'xxx', vs && '+x% ' + vs],
-      ['Avg tokens per run', 'xx.xK', vs && '-x% ' + vs],
-      ['Avg completion rate', 'xx%', vs && '+x pts ' + vs]
+      ['Total test runs', runs.length.toLocaleString('en-US')],
+      ['Avg tokens per run', averageTokens],
+      ['Avg completion rate', completionRate]
     ];
-    const recent = activeRuns().slice().sort((a, b) => ts(b) - ts(a)).slice(0, 10);
+    const recent = runs.slice().sort((a, b) => ts(b) - ts(a)).slice(0, 10);
     return `<header class="page-header"><h1 class="page-title">Overview</h1></header>
       <section class="stack-12" aria-label="Summary">
         <div class="segmented" role="group" aria-label="Time range">
           ${['Day', 'Week', 'Month', 'Year', 'All'].map(r => `<button type="button" aria-pressed="${r === range}" data-action="range" data-value="${r}">${r}</button>`).join('')}
         </div>
-        <div class="kpis">${kpis.map(([l, v, d]) => `<div class="card kpi"><p class="label">${l}</p><div class="value-row"><p class="value">${v}</p>${d ? `<p class="delta">${d}</p>` : ''}</div></div>`).join('')}</div>
+        <div class="kpis">${kpis.map(([l, v]) => `<div class="card kpi"><p class="label">${l}</p><div class="value-row"><p class="value">${v}</p></div></div>`).join('')}</div>
       </section>
       <section class="card table-card" aria-labelledby="recent-title">
         <div class="table-card-header"><h2 class="card-title" id="recent-title">Most recent runs</h2><span class="spacer"></span>
           <a class="link-btn" href="#/runs">View all runs ${ic('arrow', 14)}</a></div>
         <div class="table-scroll"><table class="table table-runs">
           <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
-          <tbody>${recent.map(r => `<tr class="clickable" data-action="open-run" data-id="${r.id}">${runRowCells(r).replace('<b>', `<b><a class="row-link-inline" href="#/overview/${r.id}">`).replace('</b>', '</a></b>')}</tr>`).join('')}</tbody>
+          <tbody>${recent.length ? recent.map(r => `<tr class="clickable" data-action="open-run" data-id="${r.id}">${runRowCells(r).replace('<b>', `<b><a class="row-link-inline" href="#/overview/${r.id}">`).replace('</b>', '</a></b>')}</tr>`).join('') : '<tr><td colspan="9" class="muted">No test runs in this time range yet.</td></tr>'}</tbody>
         </table></div>
       </section>`;
   }
@@ -427,7 +448,9 @@
 
   function viewSkills() {
     const editing = !!state.skillsEdit;
-    const head = ['Skill', 'Tests covering', 'Levels covered', 'Best quality', 'Avg cost / run', 'Last run'];
+    const head = editing
+      ? ['Skill', 'Tier', 'Tests covering', 'Levels covered', 'Best quality', 'Avg cost / run', 'Last run']
+      : ['Skill', 'Tests covering', 'Levels covered', 'Best quality', 'Avg cost / run', 'Last run'];
     let body;
     if (!editing) {
       const sq = state.skillsView.q.trim().toLowerCase();
@@ -440,13 +463,14 @@
     } else {
       body = state.skillsEdit.rows.map((row, i) => {
         if (row.removed) {
-          return `<tr class="is-removed"><td><span class="struck">${esc(row.orig)}</span></td><td>${esc(row.skill.tests)}</td>
+          return `<tr class="is-removed"><td><span class="struck">${esc(row.orig)}</span></td><td>${esc(row.skillType)}</td><td>${esc(row.skill.tests)}</td>
             <td><div class="tag-row">${row.skill.levels.map(levelTag).join('')}</div></td><td>${esc(row.skill.best)}</td><td>${esc(row.skill.cost)}</td><td>${esc(row.skill.last)}</td>
             <td style="text-align:right"><button type="button" class="link-btn" data-action="undo-remove" data-index="${i}">Undo</button></td></tr>`;
         }
         const s = row.skill;
         return `<tr>
           <td><input class="name-input" id="skill-name-${i}" data-bind-skill="${i}" value="${esc(row.name)}" aria-label="Skill name" placeholder="new-skill-name" autocomplete="off"></td>
+          <td><select class="input" data-skill-type="${i}" aria-label="Tier for ${esc(row.name || 'new skill')}">${['Pipeline', 'Technique', 'Workflow'].map(type => `<option value="${type}" ${row.skillType === type ? 'selected' : ''}>${type}</option>`).join('')}</select></td>
           <td>${s ? esc(s.tests) : '<span class="muted">—</span>'}</td>
           <td>${s ? `<div class="tag-row">${s.levels.map(levelTag).join('')}</div>` : '<span class="muted">—</span>'}</td>
           <td>${s ? esc(s.best) : '<span class="muted">—</span>'}</td><td>${s ? esc(s.cost) : '<span class="muted">—</span>'}</td>
@@ -462,7 +486,7 @@
           <span class="spacer"></span>
           ${editing ? '' : `<label class="search skills-search">${ic('search', 16)}<input id="skills-q" data-bind="skillsView.q" data-live value="${esc(state.skillsView.q)}" placeholder="Search skills" aria-label="Search skills by name or description" autocomplete="off"></label>`}
           ${editing
-            ? `<button type="button" class="btn btn-secondary" data-action="cancel-edit">Cancel</button><button type="button" class="btn btn-primary" data-action="save-skills">Save changes</button>`
+            ? `<button type="button" class="btn btn-secondary" data-action="cancel-edit" ${state.skillsSaving ? 'disabled' : ''}>Cancel</button><button type="button" class="btn btn-primary" data-action="save-skills" ${state.skillsSaving ? 'disabled' : ''}>${state.skillsSaving ? 'Saving…' : 'Save changes'}</button>`
             : `<button type="button" class="btn btn-secondary btn-sm" data-action="edit-skills">${ic('pencil', 14)} Edit skills</button>`}
         </div>
         <div class="table-scroll"><table class="table skills-table ${editing ? '' : 'with-desc'}">
@@ -500,9 +524,13 @@
   const fmtDuration = sec => Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0');
   const fmtBytes = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
   const toNumber = v => { const s = String(v).replace(/[^\d.]/g, ''); return s === '' ? NaN : Number(s); };
+  function formatTokenCount(n) {
+    if (!Number.isFinite(n)) return '—';
+    return n >= 1000 ? (n / 1000).toFixed(n % 1000 ? 1 : 0) + 'K' : Math.round(n).toLocaleString('en-US');
+  }
   function tokensLabel(u) {
     const n = toNumber(u.tokens);
-    return n ? (n >= 1000 ? (n / 1000).toFixed(n % 1000 ? 1 : 0) + 'K' : String(n)) : 'xxK';
+    return formatTokenCount(n);
   }
   const fidelityValue = u => toNumber(u.fidelity);
   const qualityValue = u => toNumber(u.quality);
@@ -527,6 +555,7 @@
   function validateUpload(u) {
     const errors = {};
     if (!u.skills.length) errors.skills = 'Pick at least one skill this run tests.';
+    if (!u.video) errors.video = 'Choose the MP4 output for this test run.';
     const f = fidelityValue(u);
     if (isNaN(f)) errors.fidelity = 'Enter the fidelity score from local testing.';
     else if (f < 0 || f > 100) errors.fidelity = 'Fidelity is a percentage from 0 to 100.';
@@ -568,7 +597,7 @@
       ['Fidelity', inRange(f, 100) ? f + '%' : ''],
       ['Editable', u.touched.editable ? u.editable : ''],
       ['Quality', inRange(q, 5) ? q + ' / 5' : ''],
-      ['Token cost', tok > 0 ? tok.toLocaleString('en-US') + ' tokens' : ''],
+      ['Token cost', Number.isNaN(tok) ? '' : tok.toLocaleString('en-US') + ' tokens'],
       ['Uploaded', null]
     ];
     return rows.map(([k, val]) => {
@@ -607,7 +636,7 @@
           <button type="button" class="btn btn-secondary btn-sm" data-action="up-browse">Replace</button>
           <button type="button" class="close-btn" data-action="up-remove-video" aria-label="Remove video">${ic('x', 16)}</button>
         </div>`
-      : `<div class="dropzone" role="button" tabindex="0" data-action="up-browse" id="dropzone" aria-label="Upload test run video, MP4 or MOV"><span class="dz-icon">${ic('upload', 20)}</span><span class="dz-title">Drag &amp; drop your test run video</span><span class="dz-sub">or <b>click to browse</b> · MP4 or MOV</span></div>`;
+      : `<div class="dropzone" role="button" tabindex="0" data-action="up-browse" id="dropzone" aria-label="Upload test run video, MP4 only"><span class="dz-icon">${ic('upload', 20)}</span><span class="dz-title">Drag &amp; drop your test run video</span><span class="dz-sub">or <b>click to browse</b> · MP4 only</span></div>`;
     return uploadHeader('Upload test run') + `<form class="upload-body" id="upload-form" novalidate>
       <div class="col" style="gap:24px">
         <section class="card form-card" aria-labelledby="rd-title">
@@ -632,7 +661,7 @@
           <div class="field"><label class="field-label" for="up-prompt">Original prompt</label>
             <textarea class="textarea" id="up-prompt" data-bind="upload.prompt" placeholder="Paste the exact prompt you used to generate this run…">${esc(u.prompt)}</textarea></div>
           <div class="field"><span class="field-label">Test run video</span>
-            ${videoField}</div>
+            ${videoField}${fieldError(err.video)}</div>
         </section>
         <section class="card form-card" aria-labelledby="br-title">
           <div class="card-header"><h2 class="card-title" id="br-title">Benchmark results</h2>
@@ -719,7 +748,7 @@
         </div>
         <div class="actions-right">
           <button type="button" class="btn btn-secondary" data-action="up-goto" data-value="1">Back to edit</button>
-          <button type="button" class="btn btn-primary" data-action="up-upload">Upload run</button>
+          <button type="button" class="btn btn-primary" data-action="up-upload" ${u.saving ? 'disabled' : ''}>${u.saving ? 'Saving…' : 'Upload run'}</button>
         </div>
       </div></div>`;
   }
@@ -780,8 +809,7 @@
     return `<div class="scrim" data-action="scrim">
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1" id="modal">
         <div class="modal-player">
-          ${videoBlock('m-' + r.id, r.file, { cls: '' })}
-          ${playerBar('m-' + r.id, true)}
+          ${r.videoUrl ? realPlayer({ url: r.videoUrl, name: r.file, duration: Number.parseFloat(r.duration) || null }) : `<div class="player-card">${videoBlock('m-' + r.id, r.file)}${playerBar('m-' + r.id, true)}</div>`}
           <div class="modal-notes">
             <p class="k">What you liked</p><p class="v">${esc(r.liked || '—')}</p>
             <p class="k">What to change</p><p class="v">${esc(r.change || '—')}</p>
@@ -807,7 +835,7 @@
             <div class="bench"><p class="k">Quality</p><p class="v">${esc(r.quality)}</p></div>
           </div>
           <div class="modal-actions">
-            <button type="button" class="btn btn-secondary" data-action="download" data-id="${r.id}">Download</button>
+            ${r.videoUrl ? `<a class="btn btn-secondary" href="${esc(r.videoUrl)}" download="${esc(r.file)}" target="_blank" rel="noreferrer">Download</a>` : `<button type="button" class="btn btn-secondary" disabled>Video unavailable</button>`}
             ${archive
               ? `<button type="button" class="btn btn-danger-outline" data-action="delete-run" data-id="${r.id}">${ic('trash', 16)} Delete</button>`
               : `<a class="btn btn-primary" href="#/archive/${r.id}">Open in archive</a>`}
@@ -836,11 +864,32 @@
   let lastFocusBeforeModal = null;
 
   function render() {
+    const view = $('#view');
+    const app = $('#app');
+    if (!state.authUser) {
+      app.classList.add('auth-gate');
+      view.innerHTML = `<section class="auth-shell"><div class="card auth-card">
+        <img src="assets/aspect-mark.svg" alt="" width="32" height="27">
+        <h1 class="page-title">Sign in to Aspect</h1>
+        <p class="muted">Use your approved dashboard account.</p>
+        ${state.authError ? `<p class="field-error" role="alert">${esc(state.authError)}</p>` : ''}
+        <form id="sign-in-form" class="auth-form">
+          <label class="field-label" for="auth-email">Email</label>
+          <input class="input" id="auth-email" name="email" type="email" autocomplete="username" required>
+          <label class="field-label" for="auth-password">Password</label>
+          <input class="input" id="auth-password" name="password" type="password" autocomplete="current-password" required>
+          <button class="btn btn-primary" type="submit" ${state.authLoading ? 'disabled' : ''}>${state.authLoading ? 'Signing in…' : 'Sign in'}</button>
+        </form>
+        <p class="field-hint">If your account isn’t approved yet, ask a dashboard admin to add you.</p>
+      </div></section>`;
+      renderModal();
+      return;
+    }
+    app.classList.remove('auth-gate');
     const { page } = state.route;
     const active = document.activeElement;
     const focusId = active && active.id;
     const sel = active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
-    const view = $('#view');
     view.innerHTML = VIEWS[page]();
     if (focusId) {
       const el = document.getElementById(focusId);
@@ -853,7 +902,112 @@
       if (a.dataset.nav === NAV_FOR[page]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     $('#app').classList.toggle('no-sidebar', page === 'runs');
+    const signOut = $('#sign-out');
+    if (signOut) signOut.hidden = false;
     renderModal();
+  }
+
+  async function loadDashboardData(user) {
+    const api = window.ASPECT_SUPABASE;
+    const ownMembership = await api.request(`rest/v1/dashboard_members?select=user_id&user_id=eq.${encodeURIComponent(user.id)}`);
+    if (!Array.isArray(ownMembership) || !ownMembership.length) {
+      throw new Error('Your account is not on the dashboard member list yet. Ask an admin to add it.');
+    }
+
+    const [skillRows, runRows, links, bestRows] = await Promise.all([
+      api.request('rest/v1/skills?select=*&deleted_at=is.null&order=name.asc'),
+      api.request('rest/v1/test_runs?select=*&order=uploaded_at.desc'),
+      api.request('rest/v1/run_skills?select=run_id,skill_id,skill_version'),
+      api.request('rest/v1/best_runs?select=skill_id,level,run_id')
+    ]);
+    const skillNames = new Map(skillRows.map(s => [s.id, s.name]));
+    const skillLinks = new Map();
+    links.forEach(link => {
+      if (!skillLinks.has(link.run_id)) skillLinks.set(link.run_id, []);
+      skillLinks.get(link.run_id).push(link);
+    });
+    const bestIds = new Set(bestRows.map(row => row.run_id));
+    const runs = runRows.map(row => {
+      const runLinks = skillLinks.get(row.id) || [];
+      const uploaded = new Date(row.uploaded_at);
+      const deletedAt = row.deleted_at ? new Date(row.deleted_at) : null;
+      return {
+        id: row.id,
+        file: row.file_name,
+        skills: runLinks.map(link => skillNames.get(link.skill_id)).filter(Boolean),
+        skillIds: runLinks.map(link => link.skill_id),
+        version: row.version,
+        level: row.level,
+        runsAtLevel: '—',
+        complete: row.complete == null ? '—' : row.complete ? 'Pass' : 'Fail',
+        fidelity: `${Number(row.fidelity_percent)}%`,
+        editable: row.editable == null ? '—' : row.editable ? 'Yes' : 'No',
+        quality: `${Number(row.quality_score)} / 5`,
+        best: bestIds.has(row.id),
+        tokens: row.token_count == null ? '—' : Number(row.token_count).toLocaleString('en-US'),
+        cost: row.cost_usd == null ? '—' : `$${Number(row.cost_usd).toFixed(2)}`,
+        duration: row.duration_seconds == null ? '0:00' : fmtDuration(Number(row.duration_seconds)),
+        date: uploaded.toISOString().slice(0, 10),
+        time: nowTime(uploaded),
+        prompt: row.original_prompt,
+        liked: row.liked_feedback || '',
+        change: row.change_feedback || '',
+        deleted: Boolean(deletedAt),
+        daysLeft: deletedAt ? Math.max(0, Math.ceil((deletedAt.getTime() + 30 * 86400000 - Date.now()) / 86400000)) : null,
+        storageKey: row.video_storage_key
+      };
+    });
+    const counts = new Map();
+    runs.forEach(run => {
+      const key = `${run.level}|${run.skillIds.slice().sort().join('|')}`;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    runs.forEach(run => {
+      const key = `${run.level}|${run.skillIds.slice().sort().join('|')}`;
+      run.runsAtLevel = String(counts.get(key) || 0);
+    });
+    await Promise.all(runs.map(async run => {
+      if (!run.storageKey) return;
+      try { run.videoUrl = await api.signedVideoUrl(run.storageKey); } catch { run.videoUrl = null; }
+    }));
+    state.skills = skillRows.map(skill => {
+      const related = runs.filter(run => !run.deleted && run.skillIds.includes(skill.id));
+      const qualities = related.map(run => Number.parseFloat(run.quality)).filter(Number.isFinite);
+      const costs = related.map(run => run.cost === '—' ? NaN : Number(run.cost.replace('$', ''))).filter(Number.isFinite);
+      const latest = related[0];
+      return {
+        id: skill.id,
+        name: skill.name,
+        skillType: skill.skill_type,
+        desc: skill.description || '',
+        status: skill.status,
+        tests: String(related.length),
+        levels: Array.from(new Set(related.map(run => run.level))),
+        best: qualities.length ? `${Math.max(...qualities).toFixed(1)} / 5` : '—',
+        cost: costs.length ? `$${(costs.reduce((a, b) => a + b, 0) / costs.length).toFixed(2)}` : '—',
+        last: latest ? fmtShort(latest.date) : '—'
+      };
+    });
+    state.runs = runs;
+  }
+
+  async function submitSignIn(form) {
+    const data = new FormData(form);
+    state.authLoading = true;
+    state.authError = '';
+    render();
+    try {
+      const user = await window.ASPECT_SUPABASE.signIn(String(data.get('email')).trim(), String(data.get('password')));
+      await loadDashboardData(user);
+      state.authUser = user;
+      render();
+    } catch (error) {
+      await window.ASPECT_SUPABASE.signOut().catch(() => {});
+      state.authError = error.message || 'Sign-in could not be completed.';
+    } finally {
+      state.authLoading = false;
+      render();
+    }
   }
 
   // The run modal and the confirm dialog live in separate layers so opening
@@ -938,9 +1092,33 @@
 
   function askConfirm(c) { state.confirm = c; renderModal(); }
 
-  function deleteRun(r) {
-    r.deleted = true; r.daysLeft = 30;
-    toast(`Moved ${r.file} to Recently deleted`, { label: 'Undo', fn: () => { r.deleted = false; r.daysLeft = null; render(); } });
+  async function setRunDeleted(r, deleted) {
+    const deletedAt = deleted ? new Date().toISOString() : null;
+    await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(r.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ deleted_at: deletedAt })
+    });
+    r.deleted = deleted;
+    r.daysLeft = deleted ? 30 : null;
+    render();
+  }
+
+  async function deleteRun(r) {
+    try {
+      await setRunDeleted(r, true);
+      toast(`Moved ${r.file} to Recently deleted`, { label: 'Undo', fn: () => setRunDeleted(r, false).catch(error => toast(`Could not restore run: ${error.message}`)) });
+    } catch (error) {
+      toast(`Could not delete run: ${error.message || 'try again.'}`);
+    }
+  }
+
+  async function permanentlyDeleteRun(r) {
+    if (r.storageKey) await window.ASPECT_SUPABASE.deleteVideo(r.storageKey);
+    await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+    state.runs = state.runs.filter(item => item.id !== r.id);
+    render();
+    toast(`${r.file} deleted permanently`);
   }
 
   function exportCsv() {
@@ -956,30 +1134,69 @@
     toast(`Exported ${rows.length} run${rows.length === 1 ? '' : 's'} as CSV`);
   }
 
-  function saveSkills() {
+  async function saveSkills() {
+    if (state.skillsSaving || !state.skillsEdit) return;
     const rows = state.skillsEdit.rows;
     const names = rows.filter(r => !r.removed).map(r => r.name.trim()).filter(Boolean);
     const dup = names.find((n, i) => names.indexOf(n) !== i);
     if (dup) { toast(`Two skills are named “${dup}”. Rename one before saving.`); return; }
-    let moved = 0;
-    rows.forEach(row => {
-      if (!row.skill) return;
-      if (row.removed) {
-        state.runs.forEach(r => {
-          if (!r.deleted && r.skills.length === 1 && r.skills[0] === row.orig) { r.deleted = true; r.daysLeft = 30; moved++; }
-        });
-        return;
-      }
-      const name = row.name.trim() || row.orig;
-      if (name !== row.orig) state.runs.forEach(r => { r.skills = r.skills.map(s => s === row.orig ? name : s); });
-      row.skill.name = name;
-    });
-    const kept = rows.filter(r => r.skill && !r.removed).map(r => r.skill);
-    rows.filter(r => !r.skill && r.name.trim()).forEach((r, i) => kept.push({ id: 'n' + Date.now() + i, name: r.name.trim(), desc: '', tests: '0', levels: [], best: '—', cost: '—', last: '—' }));
-    state.skills.splice(0, state.skills.length, ...kept);
-    state.skillsEdit = null;
+    const slugFor = name => name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const slugs = names.map(slugFor);
+    const duplicateSlug = slugs.find((slug, i) => slugs.indexOf(slug) !== i);
+    if (duplicateSlug) { toast(`Two skills create the same URL name (“${duplicateSlug}”). Rename one before saving.`); return; }
+    state.skillsSaving = true;
     render();
-    toast('Skills saved' + (moved ? ` · ${moved} run${moved === 1 ? '' : 's'} moved to Recently deleted` : ''));
+    let moved = 0;
+    const api = window.ASPECT_SUPABASE;
+    try {
+      for (const row of rows) {
+        if (row.skill && row.removed) {
+          const deletedAt = new Date().toISOString();
+          await api.request(`rest/v1/skills?id=eq.${encodeURIComponent(row.skill.id)}`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+            body: JSON.stringify({ deleted_at: deletedAt, updated_at: deletedAt })
+          });
+          const onlySkill = activeRuns().filter(run => run.skillIds && run.skillIds.length === 1 && run.skillIds[0] === row.skill.id);
+          if (onlySkill.length) {
+            const ids = onlySkill.map(run => encodeURIComponent(run.id)).join(',');
+            await api.request(`rest/v1/test_runs?id=in.(${ids})`, {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+              body: JSON.stringify({ deleted_at: deletedAt })
+            });
+            moved += onlySkill.length;
+          }
+          continue;
+        }
+        const name = row.name.trim();
+        if (!name) continue;
+        const skillType = ['Pipeline', 'Technique', 'Workflow'].includes(row.skillType) ? row.skillType : 'Technique';
+        if (row.skill) {
+          if (name !== row.orig || skillType !== row.skill.skillType) {
+            await api.request(`rest/v1/skills?id=eq.${encodeURIComponent(row.skill.id)}`, {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+              body: JSON.stringify({ name, slug: slugFor(name), skill_type: skillType, updated_at: new Date().toISOString() })
+            });
+          }
+        } else {
+          await api.request('rest/v1/skills', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+            body: JSON.stringify({
+              id: crypto.randomUUID(), slug: slugFor(name), name, skill_type: skillType,
+              owner: state.authUser.email || null, status: 'draft'
+            })
+          });
+        }
+      }
+      await loadDashboardData(state.authUser);
+      state.skillsEdit = null;
+      render();
+      toast('Skills saved' + (moved ? ` · ${moved} run${moved === 1 ? '' : 's'} moved to Recently deleted` : ''));
+    } catch (error) {
+      toast(`Could not save all skill changes: ${error.message || 'try again.'}`);
+    } finally {
+      state.skillsSaving = false;
+      render();
+    }
   }
 
   function reviewUpload() {
@@ -988,45 +1205,139 @@
     state.openMenu = null;
     const first = Object.keys(u.errors)[0];
     render();
-    if (first) { const el = { skills: '#up-skill-q', fidelity: '#up-fidelity', quality: '#up-quality', runsAtLevel: '#up-runs-at-level', uploaded: '#up-uploaded' }[first]; $(el) && $(el).focus(); return; }
+    if (first) { const el = { skills: '#up-skill-q', video: '#dropzone', fidelity: '#up-fidelity', quality: '#up-quality', runsAtLevel: '#up-runs-at-level', uploaded: '#up-uploaded' }[first]; $(el) && $(el).focus(); return; }
     u.step = 2; render(); window.scrollTo(0, 0);
   }
 
   const sameSkillSet = (a, b) => a.slice().sort().join('|') === b.slice().sort().join('|');
 
-  function uploadRun() {
-    const u = state.upload;
-    const v = nextVersion(u);
-    const run = {
-      id: 'u' + Date.now(), file: u.video ? u.video.name : `${u.skills.join('-')}_v${v}.mp4`, skills: u.skills.slice(), version: v, level: u.level,
-      runsAtLevel: runsAtLevelValue(u), complete: u.complete, fidelity: fidelityValue(u) + '%', editable: u.editable, quality: qualityValue(u) + ' / 5', best: false,
-      tokens: tokensLabel(u), cost: '$x.xx', duration: '0:06', date: u.uploaded, time: nowTime(), prompt: u.prompt,
-      liked: '', change: '', deleted: false, daysLeft: null
-    };
-    const target = activeRuns().find(r => r.best && r.level === run.level && sameSkillSet(r.skills, run.skills));
-    state.runs.unshift(run);
-    run.skills.forEach(name => {
-      const s = state.skills.find(x => x.name === name);
-      if (s) { s.last = 'just now'; if (!s.levels.includes(u.level)) s.levels.push(u.level); }
+  async function saveBestRun(run) {
+    if (!run.skillIds || !run.skillIds.length) return;
+    await window.ASPECT_SUPABASE.request('rest/v1/best_runs?on_conflict=skill_id%2Clevel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(run.skillIds.map(skillId => ({ skill_id: skillId, level: run.level, run_id: run.id })))
     });
-    u.runId = run.id;
-    if (target) { u.compareId = target.id; u.step = 3; toast('Run uploaded'); }
-    else { run.best = true; u.step = 4; toast('Run uploaded and set as best: it\'s the first run at this level'); }
-    render(); window.scrollTo(0, 0);
   }
 
-  function pickBest(choice) {
+  async function uploadRun() {
+    const u = state.upload;
+    if (u.saving) return;
+    const selectedSkills = u.skills.map(name => state.skills.find(skill => skill.name === name)).filter(Boolean);
+    if (!u.video || !u.video.file || selectedSkills.length !== u.skills.length) {
+      toast('Choose an MP4 and select skills that exist in the dashboard.');
+      return;
+    }
+    const v = nextVersion(u);
+    const runId = crypto.randomUUID();
+    const storageKey = `${state.authUser.id}/${runId}/output.mp4`;
+    const skillIds = selectedSkills.map(skill => skill.id);
+    const target = activeRuns().find(r => r.best && r.level === u.level && sameSkillSet(r.skills, u.skills));
+    u.saving = true;
+    render();
+    let fileUploaded = false;
+    let runCreated = false;
+    try {
+      await window.ASPECT_SUPABASE.uploadVideo(storageKey, u.video.file);
+      fileUploaded = true;
+      const saved = await window.ASPECT_SUPABASE.request('rest/v1/test_runs?select=*', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify({
+          id: runId,
+          file_name: u.video.name,
+          level: u.level,
+          version: v,
+          original_prompt: u.prompt.trim(),
+          video_storage_key: storageKey,
+          video_content_type: 'video/mp4',
+          duration_seconds: u.video.duration,
+          token_count: Number.isNaN(toNumber(u.tokens)) ? null : toNumber(u.tokens),
+          complete: u.complete === 'Pass',
+          editable: u.editable === 'Yes',
+          fidelity_percent: fidelityValue(u),
+          quality_score: qualityValue(u),
+          uploaded_at: new Date(`${u.uploaded}T12:00:00`).toISOString()
+        })
+      });
+      runCreated = true;
+      await window.ASPECT_SUPABASE.request('rest/v1/run_skills', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify(skillIds.map(skillId => ({ run_id: runId, skill_id: skillId })))
+      });
+      const row = Array.isArray(saved) ? saved[0] : saved;
+      const uploadedAt = new Date(row.uploaded_at);
+      const run = {
+        id: row.id, file: row.file_name, skills: u.skills.slice(), skillIds, version: row.version, level: row.level,
+        runsAtLevel: runsAtLevelValue(u), complete: row.complete ? 'Pass' : 'Fail', fidelity: `${row.fidelity_percent}%`,
+        editable: row.editable ? 'Yes' : 'No', quality: `${row.quality_score} / 5`, best: false,
+        tokens: row.token_count == null ? '—' : Number(row.token_count).toLocaleString('en-US'), cost: '—',
+        duration: row.duration_seconds == null ? '0:00' : fmtDuration(Number(row.duration_seconds)),
+        date: uploadedAt.toISOString().slice(0, 10), time: nowTime(uploadedAt), prompt: row.original_prompt,
+        liked: '', change: '', deleted: false, daysLeft: null, storageKey,
+        videoUrl: await window.ASPECT_SUPABASE.signedVideoUrl(storageKey).catch(() => null)
+      };
+      if (!target) {
+        await saveBestRun(run);
+        run.best = true;
+      }
+      state.runs.unshift(run);
+      u.runId = run.id;
+      u.saving = false;
+      if (target) { u.compareId = target.id; u.step = 3; toast('Run uploaded'); }
+      else {
+        u.step = 4;
+        toast('Run uploaded and set as best: it\'s the first run at this level');
+      }
+      render(); window.scrollTo(0, 0);
+    } catch (error) {
+      if (runCreated) {
+        await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(runId)}`, { method: 'DELETE' }).catch(() => {});
+      }
+      if (fileUploaded) await window.ASPECT_SUPABASE.deleteVideo(storageKey).catch(() => {});
+      u.saving = false;
+      render();
+      toast(`Could not save this run: ${error.message || 'check the connection and try again.'}`);
+    }
+  }
+
+  async function pickBest(choice) {
     const u = state.upload;
     const run = findRun(u.runId);
     const target = findRun(u.compareId);
-    if (choice === 'new') { run.best = true; if (target) target.best = false; }
-    u.step = 4; render(); window.scrollTo(0, 0);
+    try {
+      if (choice === 'new') {
+        await saveBestRun(run);
+        state.runs.forEach(item => {
+          if (item.level === run.level && item.skillIds && run.skillIds.some(id => item.skillIds.includes(id))) item.best = false;
+        });
+        run.best = true;
+      }
+      if (target && choice === 'current') target.best = true;
+      u.step = 4; render(); window.scrollTo(0, 0);
+    } catch (error) {
+      toast(`Could not save the best-run choice: ${error.message || 'try again.'}`);
+    }
   }
 
-  function finishUpload(saveFeedback) {
+  async function finishUpload(saveFeedback) {
     const u = state.upload;
     const run = findRun(u.runId);
-    if (run && saveFeedback) { run.liked = u.liked.trim(); run.change = u.change.trim(); }
+    if (run && saveFeedback) {
+      try {
+        const liked = u.liked.trim(), change = u.change.trim();
+        await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(run.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ liked_feedback: liked, change_feedback: change, feedback_submitted_at: new Date().toISOString() })
+        });
+        run.liked = liked; run.change = change;
+      } catch (error) {
+        toast(`Feedback was not saved: ${error.message || 'try again.'}`);
+        return;
+      }
+    }
     releaseVideo(u);
     state.upload = freshUpload();
     go('#/overview');
@@ -1038,6 +1349,11 @@
     const val = el.dataset.value;
     const u = state.upload;
     switch (a) {
+      case 'sign-out':
+        window.ASPECT_SUPABASE.signOut().finally(() => {
+          state.authUser = null; state.runs = []; state.skills = []; state.authError = ''; render();
+        });
+        break;
       case 'range': state.overview.range = val; render(); break;
       case 'toggle-menu': {
         const key = el.dataset.key;
@@ -1099,27 +1415,36 @@
         break;
       }
       case 'restore': {
-        const r = findRun(el.dataset.id); r.deleted = false; r.daysLeft = null; render();
-        toast(`Restored ${r.file} to the archive`, { label: 'View', fn: () => go('#/archive/' + r.id) });
+        const r = findRun(el.dataset.id);
+        setRunDeleted(r, false).then(() => toast(`Restored ${r.file} to the archive`, { label: 'View', fn: () => go('#/archive/' + r.id) }))
+          .catch(error => toast(`Could not restore run: ${error.message || 'try again.'}`));
         break;
       }
       case 'delete-forever': {
         const r = findRun(el.dataset.id);
         askConfirm({ title: 'Delete forever?', body: `${r.file} and its benchmark results and feedback will be removed now. This can't be undone.`, ok: 'Delete forever',
-          fn: () => { state.runs.splice(state.runs.indexOf(r), 1); state.confirm = null; render(); toast(`${r.file} deleted permanently`); } });
+          fn: async () => {
+            try { await permanentlyDeleteRun(r); state.confirm = null; go('#/deleted'); }
+            catch (error) { state.confirm = null; render(); toast(`Could not permanently delete run: ${error.message || 'try again.'}`); }
+          } });
         break;
       }
       case 'delete-all': {
         const n = deletedRuns().length;
         askConfirm({ title: `Delete all ${n} videos?`, body: "Every video in Recently deleted will be removed now, along with its benchmark results and feedback. This can't be undone.", ok: 'Delete all',
-          fn: () => { state.runs = state.runs.filter(r => !r.deleted); state.confirm = null; render(); toast(`${n} videos deleted permanently`); } });
+          fn: async () => {
+            try {
+              for (const run of deletedRuns().slice()) await permanentlyDeleteRun(run);
+              state.confirm = null; render(); toast(`${n} videos deleted permanently`);
+            } catch (error) { state.confirm = null; render(); toast(`Some videos could not be deleted: ${error.message || 'try again.'}`); }
+          } });
         break;
       }
       case 'confirm-cancel': if (e.target === el || el.tagName === 'BUTTON') { state.confirm = null; renderModal(); } break;
       case 'confirm-ok': { const fn = state.confirm.fn; fn(); renderModal(); break; }
 
       case 'edit-skills':
-        state.skillsEdit = { rows: state.skills.map(s => ({ skill: s, name: s.name, orig: s.name, removed: false })) };
+        state.skillsEdit = { rows: state.skills.map(s => ({ skill: s, name: s.name, orig: s.name, skillType: s.skillType || 'Technique', removed: false })) };
         render(); { const f = $('#skill-name-0'); f && f.focus(); } break;
       case 'clear-skills-search': state.skillsView.q = ''; render(); { const i = $('#skills-q'); i && i.focus(); } break;
       case 'cancel-edit': state.skillsEdit = null; render(); break;
@@ -1142,7 +1467,7 @@
       }
       case 'undo-remove': state.skillsEdit.rows[Number(el.dataset.index)].removed = false; render(); break;
       case 'add-skill': {
-        state.skillsEdit.rows.push({ skill: null, name: '', orig: '', removed: false });
+        state.skillsEdit.rows.push({ skill: null, name: '', orig: '', skillType: 'Technique', removed: false });
         render(); const f = $('#skill-name-' + (state.skillsEdit.rows.length - 1)); f && f.focus(); break;
       }
 
@@ -1214,6 +1539,7 @@
 
   document.addEventListener('submit', e => {
     if (e.target.id === 'upload-form') { e.preventDefault(); reviewUpload(); }
+    if (e.target.id === 'sign-in-form') { e.preventDefault(); submitSignIn(e.target); }
   });
 
   document.addEventListener('input', e => {
@@ -1242,6 +1568,13 @@
       if ('live' in el.dataset) render();
     } else if (el.dataset.bindSkill != null) {
       state.skillsEdit.rows[Number(el.dataset.bindSkill)].name = el.value;
+    }
+  });
+
+  document.addEventListener('change', e => {
+    const el = e.target;
+    if (el.dataset.skillType != null && state.skillsEdit) {
+      state.skillsEdit.rows[Number(el.dataset.skillType)].skillType = el.value;
     }
   });
 
@@ -1320,9 +1653,9 @@
   function releaseVideo(u) { if (u && u.video && u.video.url) URL.revokeObjectURL(u.video.url); }
   function setVideo(file) {
     if (!file) return;
-    if (!/\.(mp4|mov)$/i.test(file.name) && !/^video\/(mp4|quicktime)$/.test(file.type)) { toast('Upload an MP4 or MOV file.'); return; }
+    if (!/\.mp4$/i.test(file.name) || (file.type && file.type !== 'video/mp4')) { toast('Upload an MP4 file.'); return; }
     releaseVideo(state.upload);
-    const video = { name: file.name, size: file.size, thumb: null, duration: null, loading: true, url: URL.createObjectURL(file) };
+    const video = { name: file.name, size: file.size, file, thumb: null, duration: null, loading: true, url: URL.createObjectURL(file) };
     state.upload.video = video; render();
     makeThumbnail(file).then(({ thumb, duration }) => {
       Object.assign(video, { thumb, duration, loading: false });
