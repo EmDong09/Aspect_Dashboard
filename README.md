@@ -42,7 +42,7 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 ### Behavior worth knowing
 
 - **Benchmark results are entered by hand** from local testing. Skill(s), Fidelity (0–100) and Quality (0–5) are required; the form flags anything missing or out of range. Runs at level and the upload date fill in automatically.
-- **Uploading a run** stores the MP4 in the private bucket and saves run details and skill links in Postgres. If that skill set and level already has a best run, Quality check asks which is better; otherwise, the new run becomes Best. Feedback is saved when submitted.
+- **Uploading a run** stores the MP4 in the private bucket and saves run details and skill links in Postgres. The first run for a selected skill set and level stays unranked. A later matching run opens Quality check so a reviewer can compare both and choose Best. Feedback is saved when submitted.
 - **Removing a skill** moves runs tagged *only* with that skill to Recently deleted. This matches the warning in the Figma file. **Renaming a skill** updates every run that uses it.
 - **Escape** closes menus and dialogs. Focus stays inside open dialogs, and every control works from the keyboard.
 
@@ -50,7 +50,7 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 
 - **Run and skill data comes from Supabase after sign-in.** Overview metrics are calculated from saved runs in the selected time range. An empty range shows zero runs and unavailable averages; prototype run samples are not shown.
 - **Run uploads collect token counts, not dollar costs.** The monthly USD spend card therefore says it is not recorded; `$5,000` is the reference budget, not a calculated spend total.
-- **The suggested prompt** on the Feedback step is fixed sample text from the Figma file; nothing generates it.
+- **The suggested prompt** combines the original prompt with the user's feedback on what to preserve and change. It is assembled locally; no AI model is called.
 - **Sign-in tokens are held in memory.** After a page reload, sign in again.
 
 ## Files

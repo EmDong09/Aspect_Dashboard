@@ -14,7 +14,7 @@
     return {
       step: 1, skills: [], skillQuery: '', level: 'Single', tokens: '', prompt: '', video: null,
       complete: 'Pass', editable: 'Yes', fidelity: '', quality: '', runsAtLevel: null, uploaded: todayIso(), errors: {}, touched: {},
-      runId: null, compareId: null, liked: '', change: '', suggested: false, editingPrompt: false, improved: D.improvedPrompt
+      runId: null, compareId: null, liked: '', change: '', suggested: false, editingPrompt: false, improved: ''
     };
   }
 
@@ -534,6 +534,15 @@
   }
   const fidelityValue = u => toNumber(u.fidelity);
   const qualityValue = u => toNumber(u.quality);
+  function buildSuggestedPrompt(u) {
+    const sections = [];
+    if (u.prompt.trim()) sections.push(u.prompt.trim());
+    const feedback = [];
+    if (u.liked.trim()) feedback.push(`Preserve: ${u.liked.trim()}`);
+    if (u.change.trim()) feedback.push(`Change: ${u.change.trim()}`);
+    sections.push(`Revise the next version using this feedback:\n${feedback.map(item => `- ${item}`).join('\n')}`);
+    return sections.join('\n\n');
+  }
   function uploadVideoName(u) { return u.video ? u.video.name : 'test_run.mp4'; }
   // Count of runs for this exact skill set and level, including the one being uploaded.
   function runsAtLevel(u) {
@@ -757,25 +766,25 @@
     const run = findRun(u.runId);
     const target = findRun(u.compareId);
     return uploadHeader('Quality check') + `
-      <h2 class="question">Is the new run better than your current best?</h2>
+      <h2 class="question">${target.best ? 'Is the new run better than your current best?' : 'Which run is better?'}</h2>
       <p class="note">${ic('info', 16)} Your pick sets the best version for this skill and level. Each comparison also helps refine the quality rubric, so future runs are scored more like your team would score them.</p>
       <div class="compare-grid">
-        <section class="card compare-card" aria-label="Current best">
-          <div class="compare-head">${tag('Current best', 'green')}<span class="name">${esc(target.file)}</span><span class="meta">v${target.version} · ${esc(target.quality)} · ${esc(target.tokens)} tokens</span></div>
+        <section class="card compare-card" aria-label="${target.best ? 'Current best' : 'Earlier run'}">
+          <div class="compare-head">${tag(target.best ? 'Current best' : 'Earlier run', target.best ? 'green' : 'grey')}<span class="name">${esc(target.file)}</span><span class="meta">v${target.version} · ${esc(target.quality)} · ${esc(target.tokens)} tokens</span></div>
           ${videoBlock('cmp-best', '')}${playerBar('cmp-best')}
-          <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="best">Keep current best</button>
+          <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="best">${target.best ? 'Keep current best' : 'Choose this run as Best'}</button>
         </section>
         <section class="card compare-card" aria-label="New run">
           <div class="compare-head">${tag('New run', 'brand')}<span class="name">${esc(run.file)}</span><span class="meta">v${run.version} · ${esc(run.quality)} · ${esc(run.tokens)} tokens</span></div>
           ${videoBlock('cmp-new', '')}${playerBar('cmp-new')}
-          <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="new">New run is better</button>
+          <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="new">Choose new run as Best</button>
         </section>
       </div>`;
   }
 
   function uploadFeedback(u) {
     const run = findRun(u.runId);
-    const original = (run && run.prompt) || D.defaultPrompt;
+    const original = (run && run.prompt) || u.prompt.trim() || 'No original prompt recorded.';
     return uploadHeader('Feedback') + `
       <section class="card feedback-card" aria-labelledby="fb-title">
         <h2 class="card-title" id="fb-title">Your feedback</h2>
@@ -784,7 +793,7 @@
         <div class="field"><label class="field-label" for="up-change">What don't you like, or what should change?</label>
           <textarea class="textarea sm" id="up-change" data-bind="upload.change" placeholder="e.g. ${esc(D.feedbackExample.change)}">${esc(u.change)}</textarea></div>
         <div class="actions-right">
-          <button type="button" class="btn btn-secondary" id="up-suggest" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''} ${u.change.trim() ? '' : 'disabled'} title="${u.change.trim() ? '' : 'Add what should change first'}">Suggest prompt (optional)</button>
+          <button type="button" class="btn btn-secondary" id="up-suggest" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''} ${u.change.trim() ? '' : 'disabled'} title="${u.change.trim() ? '' : 'Add what should change first'}">${u.suggested ? 'Refresh suggested prompt' : 'Suggest prompt (optional)'}</button>
           <button type="button" class="btn btn-primary" data-action="up-save">Save</button></div>
       </section>
       ${u.suggested ? `<section class="card feedback-card" aria-labelledby="sp-title" id="suggested">
@@ -794,7 +803,10 @@
           ${u.editingPrompt
             ? `<textarea class="prompt-improved" id="up-improved" data-bind="upload.improved">${esc(u.improved)}</textarea>`
             : `<div class="prompt-improved" id="up-improved">${esc(u.improved)}</div>`}</div>
-        <div class="field"><p class="label-xs">What changed</p><div class="tag-row">${D.promptChanges.map(t => tag(t, 'brand')).join('')}</div></div>
+        <div class="field"><p class="label-xs">Feedback used</p><div class="tag-row">${[
+          ...(u.liked.trim() ? [`Keep: ${u.liked.trim()}`] : []),
+          ...(u.change.trim() ? [`Change: ${u.change.trim()}`] : [])
+        ].map(t => tag(t, 'brand')).join('')}</div></div>
         <div class="actions-right">
           <button type="button" class="btn btn-secondary" data-action="up-edit-prompt">${u.editingPrompt ? 'Done editing' : 'Edit prompt'}</button>
           <button type="button" class="btn btn-primary" data-action="up-copy-prompt">Copy prompt</button></div>
@@ -1232,7 +1244,8 @@
     const runId = crypto.randomUUID();
     const storageKey = `${state.authUser.id}/${runId}/output.mp4`;
     const skillIds = selectedSkills.map(skill => skill.id);
-    const target = activeRuns().find(r => r.best && r.level === u.level && sameSkillSet(r.skills, u.skills));
+    const matchingRuns = activeRuns().filter(r => r.level === u.level && sameSkillSet(r.skills, u.skills));
+    const target = matchingRuns.find(r => r.best) || matchingRuns[0] || null;
     u.saving = true;
     render();
     let fileUploaded = false;
@@ -1278,17 +1291,13 @@
         liked: '', change: '', deleted: false, daysLeft: null, storageKey,
         videoUrl: await window.ASPECT_SUPABASE.signedVideoUrl(storageKey).catch(() => null)
       };
-      if (!target) {
-        await saveBestRun(run);
-        run.best = true;
-      }
       state.runs.unshift(run);
       u.runId = run.id;
       u.saving = false;
       if (target) { u.compareId = target.id; u.step = 3; toast('Run uploaded'); }
       else {
         u.step = 4;
-        toast('Run uploaded and set as best: it\'s the first run at this level');
+        toast('First run uploaded. Compare a second run at this skill and level to choose Best.');
       }
       render(); window.scrollTo(0, 0);
     } catch (error) {
@@ -1307,14 +1316,13 @@
     const run = findRun(u.runId);
     const target = findRun(u.compareId);
     try {
-      if (choice === 'new') {
-        await saveBestRun(run);
-        state.runs.forEach(item => {
-          if (item.level === run.level && item.skillIds && run.skillIds.some(id => item.skillIds.includes(id))) item.best = false;
-        });
-        run.best = true;
-      }
-      if (target && choice === 'current') target.best = true;
+      const winner = choice === 'new' ? run : target;
+      if (!winner) throw new Error('The run to mark Best is no longer available.');
+      await saveBestRun(winner);
+      state.runs.forEach(item => {
+        if (item.level === winner.level && item.skillIds && winner.skillIds.some(id => item.skillIds.includes(id))) item.best = false;
+      });
+      winner.best = true;
       u.step = 4; render(); window.scrollTo(0, 0);
     } catch (error) {
       toast(`Could not save the best-run choice: ${error.message || 'try again.'}`);
@@ -1512,6 +1520,7 @@
       case 'up-pick': pickBest(val); break;
       case 'up-suggest':
         if (!u.change.trim()) break; // needs feedback on what to change first
+        u.improved = buildSuggestedPrompt(u);
         u.suggested = true; render();
         { const sec = $('#suggested'); sec && sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
         break;
