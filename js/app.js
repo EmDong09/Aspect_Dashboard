@@ -75,6 +75,19 @@
     state.runs.forEach(r => r.skills.forEach(s => set.add(s)));
     return Array.from(set);
   }
+  // New skills typed in the upload flow are shown like the ones in the database:
+  // "kinetic-title" or "kinetic title" becomes "Kinetic Title". Short joining words
+  // stay lowercase ("Build a Storyboard Sequence"). If the name matches an existing
+  // skill (ignoring case, spaces and dashes), that skill is used instead.
+  const SKILL_MINOR_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'in', 'into', 'of', 'on', 'or', 'the', 'to', 'with']);
+  const skillKey = name => name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  function skillDisplayName(raw) {
+    const match = allSkillNames().concat(state.upload.skills).find(n => skillKey(n) === skillKey(raw));
+    if (match) return match;
+    return raw.trim().split(/[\s_-]+/).filter(Boolean).map((w, i) =>
+      i && SKILL_MINOR_WORDS.has(w.toLowerCase()) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  }
+
 
   const LEVEL_COLOR = { Single: 'blue', Combined: 'pink', Storyboard: 'orange' };
   const tag = (label, color, extra = '') => `<span class="tag tag-${color}" ${extra}>${esc(label)}</span>`;
@@ -625,14 +638,14 @@
     const q = u.skillQuery.trim();
     const names = state.skills.map(s => s.name).concat(u.skills.filter(n => !state.skills.some(s => s.name === n)));
     const shown = names.filter(n => !q || n.toLowerCase().includes(q.toLowerCase()));
-    const canAdd = q && !names.some(n => n.toLowerCase() === q.toLowerCase());
+    const canAdd = q && !names.some(n => skillKey(n) === skillKey(q));
     const menu = `<div class="menu ms-menu" role="listbox" aria-multiselectable="true" aria-label="Skills">
       <div class="menu-list">${shown.map(n => {
         const on = u.skills.includes(n);
         return `<button type="button" role="option" aria-selected="${on}" class="menu-item lg ${on ? 'is-selected' : ''}" data-action="up-toggle-skill" data-value="${esc(n)}"><span class="check">${on ? ic('check', 12) : ''}</span>${esc(n)}</button>`;
       }).join('') || '<p class="menu-empty">No matching skills</p>'}</div>
       <div class="menu-divider"></div>
-      <button type="button" class="menu-item lg link-btn" style="font-size:16px" data-action="up-add-skill">${ic('plus', 14)} ${canAdd ? `Add “${esc(q)}”` : 'Add new skill'}</button></div>`;
+      <button type="button" class="menu-item lg link-btn" style="font-size:16px" data-action="up-add-skill">${ic('plus', 14)} ${canAdd ? `Add “${esc(skillDisplayName(q))}”` : 'Add new skill'}</button></div>`;
     const vid = u.video;
     const videoField = vid
       ? `<div class="video-file" id="dropzone">
@@ -1510,7 +1523,7 @@
         u.skillQuery = ''; render(); $('#up-skill-q').focus(); break;
       case 'up-remove-skill': u.skills = u.skills.filter(s => s !== val); render(); $('#up-skill-q').focus(); break;
       case 'up-add-skill': {
-        const q = u.skillQuery.trim().toLowerCase().replace(/\s+/g, '-');
+        const q = u.skillQuery.trim() ? skillDisplayName(u.skillQuery) : '';
         if (!q) { toast('Type a skill name in the field, then add it.'); $('#up-skill-q').focus(); break; }
         if (!u.skills.includes(q)) u.skills.push(q);
         u.skillQuery = ''; render(); $('#up-skill-q').focus(); break;
@@ -1624,8 +1637,7 @@
         e.preventDefault();
         const q = u.skillQuery.trim();
         if (!q) return;
-        const match = allSkillNames().find(n => n.toLowerCase() === q.toLowerCase());
-        const name = match || q.toLowerCase().replace(/\s+/g, '-');
+        const name = skillDisplayName(q);
         if (!u.skills.includes(name)) u.skills.push(name);
         u.skillQuery = ''; render();
       } else if (e.key === 'Backspace' && !t.value && u.skills.length) {
