@@ -677,7 +677,7 @@
             </div>
             ${fieldError(err.skills)}
             ${newSkills.length ? `<div class="new-skill-descs">${newSkills.map((n, i) => `<div class="field">
-              <div class="label-row"><label class="field-label" for="up-new-desc-${i}">Short description for “${esc(n)}”</label><span class="tag tag-grey tag-strong">Optional</span></div>
+              <label class="field-label" for="up-new-desc-${i}">Short description for “${esc(n)}”</label>
               <p class="field-hint" id="up-new-desc-hint-${i}">This skill will be added to the Evaluating skills page once you upload this run</p>
               <input class="input" id="up-new-desc-${i}" data-new-skill-desc="${esc(n)}" value="${esc(u.newSkillDescs[n] || '')}" maxlength="160" placeholder="What this skill does, in one line" autocomplete="off" aria-describedby="up-new-desc-hint-${i}"></div>`).join('')}</div>` : ''}
           </div>
