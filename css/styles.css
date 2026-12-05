@@ -582,7 +582,8 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 
 /* skills */
 .skills-table td { height: 43px; }
-.skills-table.with-desc td { height: 60px; }
+.skills-table.with-desc td { height: 64px; padding-top: 14px; padding-bottom: 14px; } /* room above/below names with 2–3 line descriptions */
+.skills-table.with-desc .skill-cell .desc { line-height: 1.45; }
 .skills-table .name-input {
   width: 214px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 8px; font-size: 15px; font-weight: 600; outline: 0;
 }
