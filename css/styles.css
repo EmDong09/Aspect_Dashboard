@@ -146,6 +146,7 @@ p, h1, h2, h3 { margin: 0; }
 .btn-sm { padding: 7px 14px 7px 12px; min-height: 34px; font-size: 15px; gap: 6px; }
 .btn-block { width: 100%; }
 .btn[disabled] { opacity: .45; cursor: not-allowed; }
+.btn-secondary[disabled]:hover { border-color: var(--border-strong); background: #fff; }
 .link-btn {
   display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600;
   color: var(--brand-primary); line-height: 1.4;

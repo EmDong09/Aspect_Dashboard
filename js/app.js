@@ -755,7 +755,7 @@
         <div class="field"><label class="field-label" for="up-change">What don't you like, or what should change?</label>
           <textarea class="textarea sm" id="up-change" data-bind="upload.change" placeholder="e.g. ${esc(D.feedbackExample.change)}">${esc(u.change)}</textarea></div>
         <div class="actions-right">
-          <button type="button" class="btn btn-secondary" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''}>Suggest prompt (optional)</button>
+          <button type="button" class="btn btn-secondary" id="up-suggest" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''} ${u.change.trim() ? '' : 'disabled'} title="${u.change.trim() ? '' : 'Add what should change first'}">Suggest prompt (optional)</button>
           <button type="button" class="btn btn-primary" data-action="up-save">Save</button></div>
       </section>
       ${u.suggested ? `<section class="card feedback-card" aria-labelledby="sp-title" id="suggested">
@@ -1186,6 +1186,7 @@
       case 'up-upload': uploadRun(); break;
       case 'up-pick': pickBest(val); break;
       case 'up-suggest':
+        if (!u.change.trim()) break; // needs feedback on what to change first
         u.suggested = true; render();
         { const sec = $('#suggested'); sec && sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
         break;
@@ -1231,6 +1232,10 @@
       state[scope][key] = el.value;
       if (scope === 'upload' && state.upload.errors[key]) { delete state.upload.errors[key]; el.classList.remove('is-invalid'); }
       if (scope === 'upload') refreshRecorded();
+      if (el.id === 'up-change') { // Suggest prompt unlocks once there's feedback on what to change
+        const b = document.getElementById('up-suggest'), has = !!el.value.trim();
+        if (b) { b.disabled = !has; b.title = has ? '' : 'Add what should change first'; }
+      }
       if (el.id === 'up-uploaded') { const t = document.getElementById('up-uploaded-text'); if (t) t.textContent = uploadedText(state.upload); }
       if ('page' in state[scope] && key === 'q') state[scope].page = 1;
       if (el.dataset.bind === 'upload.skillQuery') state.openMenu = 'up-skills';
