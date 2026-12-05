@@ -614,7 +614,7 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 .icon-btn:hover { background: var(--accent-red-soft); }
 .skills-search { width: 260px; padding: 8px 14px; }
 .skills-table .empty-row { height: 72px; text-align: center; color: var(--text-muted); white-space: normal; }
-.add-skill-btn { margin-right: 14px; } /* Edit skills: sits left of Cancel / Save changes */
+.skills-table .add-skill-row td { height: auto; padding-top: 14px; padding-bottom: 14px; } /* Edit skills: first row, under the headers */
 
 /* ---------- Modals ---------- */
 .modal-root[hidden] { display: none; }
