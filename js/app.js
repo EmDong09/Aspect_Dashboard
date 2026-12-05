@@ -848,7 +848,7 @@
             <dt>Skills</dt><dd>${r.skills.map(s => tag(s, 'grey')).join('')}</dd>
             <dt>Level</dt><dd>${levelTag(r.level)}</dd>
             <dt>Version</dt><dd>v${r.version}${r.best ? bestTag() : ''}</dd>
-            <dt>Token cost</dt><dd>${esc(r.tokens)}${archive ? ' tokens · ' + esc(r.cost) : ''}</dd>
+            <dt>Token cost</dt><dd>${esc(r.tokens)}${archive && r.tokens !== '—' ? ' tokens' : ''}${archive && r.cost && r.cost !== '—' ? ' · ' + esc(r.cost) : ''}</dd>
           </dl>
           <p class="label-xs">Original prompt</p>
           <div class="prompt-scroll-wrap"><div class="prompt-scroll" tabindex="0" aria-label="Original prompt">${esc(r.prompt || 'No prompt recorded')}</div></div>
