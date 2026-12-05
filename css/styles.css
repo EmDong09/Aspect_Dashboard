@@ -601,7 +601,7 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 .skills-table .desc-input:focus { border-color: var(--brand-primary); box-shadow: 0 0 0 1px var(--brand-primary); color: var(--text-primary); }
 /* Upload: optional one-line descriptions for skills typed in as new */
 .new-skill-descs { display: grid; gap: 12px; margin-top: 14px; }
-.new-skill-descs .field-label .field-hint { font-weight: 400; }
+
 /* Tier dropdown in Edit skills: same size as the name field, with its arrow inset from the edge. */
 .skills-table select.input {
   -webkit-appearance: none; appearance: none; width: 150px; padding: 6px 34px 6px 10px; border-radius: 8px; font-size: 15px; line-height: 1.4; cursor: pointer;

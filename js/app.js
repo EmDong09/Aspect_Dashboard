@@ -677,9 +677,9 @@
             </div>
             ${fieldError(err.skills)}
             ${newSkills.length ? `<div class="new-skill-descs">${newSkills.map((n, i) => `<div class="field">
-              <label class="field-label" for="up-new-desc-${i}">Short description for “${esc(n)}” <span class="field-hint">(optional)</span></label>
-              <input class="input" id="up-new-desc-${i}" data-new-skill-desc="${esc(n)}" value="${esc(u.newSkillDescs[n] || '')}" maxlength="160" placeholder="What this skill does, in one line" autocomplete="off"></div>`).join('')}
-              <p class="field-hint">New skills are added to Evaluating skills when you upload this run.</p></div>` : ''}
+              <label class="field-label" for="up-new-desc-${i}">Short description for “${esc(n)}”</label>
+              <p class="field-hint" id="up-new-desc-hint-${i}">Optional: A new skill will be added to the Evaluating skills page once you upload this run</p>
+              <input class="input" id="up-new-desc-${i}" data-new-skill-desc="${esc(n)}" value="${esc(u.newSkillDescs[n] || '')}" maxlength="160" placeholder="What this skill does, in one line" autocomplete="off" aria-describedby="up-new-desc-hint-${i}"></div>`).join('')}</div>` : ''}
           </div>
           <div class="field-row">
             <div class="field"><span class="field-label" id="lvl-label">Level</span>${segmented('Level', 'lvl-label', 'up-level', D.levels, u.level)}</div>
