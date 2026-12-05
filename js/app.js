@@ -616,9 +616,9 @@
       ['Skill', u.skills.length ? u.skills.join(', ') : ''],
       ['Level', u.level], // Single is selected by default, so it counts as answered
       ['Runs at level', null],
-      ['Complete', u.touched.complete ? u.complete : ''],
+      ['Complete', u.complete], // Pass / Yes are pre-selected, so they count as answered too
       ['Fidelity', inRange(f, 100) ? f + '%' : ''],
-      ['Editable', u.touched.editable ? u.editable : ''],
+      ['Editable', u.editable],
       ['Quality', inRange(q, 5) ? q + ' / 5' : ''],
       ['Token cost', Number.isNaN(tok) ? '' : tok.toLocaleString('en-US') + ' tokens'],
       ['Uploaded', null]
