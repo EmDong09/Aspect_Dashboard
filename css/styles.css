@@ -710,7 +710,7 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 .auth-shell { min-height: 100vh; display: grid; place-items: center; padding: 32px 16px; }
 /* The logo is the page heading (screen readers hear "Sign in to Aspect"). */
 .auth-logo { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0; color: var(--text-primary); }
-.auth-sub { text-align: center; }
+.auth-sub { text-align: center; margin: 10px auto 0; max-width: 300px; line-height: 1.5; text-wrap: balance; } /* two even lines, set apart from the logo */
 .auth-logo svg { width: 49px; height: 40px; flex: none; }
 .auth-logo span[aria-hidden] { font-size: 42px; font-weight: 600; line-height: 1.1; letter-spacing: -.01em; }
 /* Sign-in card rhythm: logo + subtitle as one group, then the form, then the hint. */
