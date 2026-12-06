@@ -899,6 +899,7 @@
   let lastFocusBeforeModal = null;
 
   function render() {
+    if (state.authUser) refreshSkillStats();
     const view = $('#view');
     const app = $('#app');
     if (!state.authUser && state.authRestoring) { // signed in earlier in this tab: reload data, skip the sign-in card
@@ -959,6 +960,24 @@
     const spare = table.parentElement.clientWidth - natural.reduce((a, b) => a + b, 0);
     if (spare <= 0) return;
     ths.forEach((th, i) => { th.style.width = `${natural[i] + spare / ths.length}px`; });
+  }
+
+  // Per-skill numbers on Evaluating skills, worked out from the runs. Called on every
+  // render, so uploads, deletes and restores show up without reloading the page.
+  function refreshSkillStats() {
+    state.skills.forEach(skill => {
+      const related = state.runs.filter(run => !run.deleted && run.skillIds && run.skillIds.includes(skill.id));
+      const qualities = related.map(run => Number.parseFloat(run.quality)).filter(Number.isFinite);
+      const costs = related.map(run => run.cost === '—' ? NaN : Number(run.cost.replace('$', ''))).filter(Number.isFinite);
+      const latest = related.reduce((a, run) => (!a || run.date > a.date ? run : a), null);
+      Object.assign(skill, {
+        tests: String(related.length),
+        levels: Array.from(new Set(related.map(run => run.level))),
+        best: qualities.length ? `${Math.max(...qualities).toFixed(1)} / 5` : '—',
+        cost: costs.length ? `$${(costs.reduce((a, b) => a + b, 0) / costs.length).toFixed(2)}` : '—',
+        last: latest ? fmtShort(latest.date) : '—'
+      });
+    });
   }
 
   async function loadDashboardData(user) {
@@ -1024,25 +1043,15 @@
       if (!run.storageKey) return;
       try { run.videoUrl = await api.signedVideoUrl(run.storageKey); } catch { run.videoUrl = null; }
     }));
-    state.skills = skillRows.map(skill => {
-      const related = runs.filter(run => !run.deleted && run.skillIds.includes(skill.id));
-      const qualities = related.map(run => Number.parseFloat(run.quality)).filter(Number.isFinite);
-      const costs = related.map(run => run.cost === '—' ? NaN : Number(run.cost.replace('$', ''))).filter(Number.isFinite);
-      const latest = related[0];
-      return {
-        id: skill.id,
-        name: skill.name,
-        skillType: skill.skill_type,
-        desc: skill.description || '',
-        status: skill.status,
-        tests: String(related.length),
-        levels: Array.from(new Set(related.map(run => run.level))),
-        best: qualities.length ? `${Math.max(...qualities).toFixed(1)} / 5` : '—',
-        cost: costs.length ? `$${(costs.reduce((a, b) => a + b, 0) / costs.length).toFixed(2)}` : '—',
-        last: latest ? fmtShort(latest.date) : '—'
-      };
-    });
+    state.skills = skillRows.map(skill => ({
+      id: skill.id,
+      name: skill.name,
+      skillType: skill.skill_type,
+      desc: skill.description || '',
+      status: skill.status
+    }));
     state.runs = runs;
+    refreshSkillStats();
   }
 
   async function submitSignIn(form) {
