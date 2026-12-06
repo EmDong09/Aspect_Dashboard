@@ -492,8 +492,10 @@ button.play-btn:hover { transform: scale(1.06); }
 .video.has-thumb { background-size: cover; background-position: center; }
 .player-card { border-radius: 12px; overflow: hidden; background: var(--bg-sidebar); }
 .player-card .video { border-radius: 0; }
-.real-video { background: #000; }
-.real-video video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.real-video { background: var(--bg-video); transition: background-color .2s; }
+.real-video.is-loaded { background: #000; }
+.real-video video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .2s; }
+.real-video.is-loaded video { opacity: 1; }
 .real-video .video-overlay { position: relative; z-index: 1; }
 .real-video .filename { padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, .85); }
 .player-bar .progress[data-action="real-seek"] { cursor: pointer; }
@@ -629,6 +631,7 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 /* Only the dim backdrop fades. Dialogs stay fully opaque while they move in,
    so nothing behind them shows through mid-animation. */
+.scrim.no-anim, .scrim.no-anim .modal { animation: none; }
 @keyframes scrim-in { from { background-color: transparent; } }
 @keyframes pop-in { from { transform: translateY(8px) scale(.98); } to { transform: none; } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -642,10 +645,15 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 .modal-notes { display: flex; flex-direction: column; gap: 8px; padding: 20px; font-size: 15px; }
 .modal-notes .k { font-size: 14px; color: var(--text-muted); font-weight: 500; }
 .modal-notes .v { color: var(--text-primary); margin-bottom: 16px; } /* 24px down to the next label */
+/* Feedback boxes scroll like the Original prompt box; same height as the boxes in edit mode */
+.modal-notes .note-wrap { margin-bottom: 16px; } /* 24px down to the next label */
+.modal-notes .note-wrap:last-child { margin-bottom: 0; }
+.modal-notes .note-scroll { height: 72px; max-height: none; white-space: pre-wrap; }
+.modal-notes .re-text { height: 72px; overflow-y: auto; }
 /* Run details card: each section label sits 8px above its content, with 24px of room above it */
 .modal-meta > .label-xs { margin-top: 10px; margin-bottom: -6px; }
 .modal-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 24px; overflow-y: auto; }
-.modal-title-row { display: flex; align-items: center; gap: 10px; }
+.modal-title-row { display: flex; align-items: center; gap: 10px; min-height: 34px; } /* same height with the Edit button or the Editing tag */
 .modal-title { flex: 1; min-width: 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
 .close-btn { display: inline-flex; padding: 4px; border-radius: 8px; color: var(--text-secondary); }
 .close-btn:hover { background: var(--bg-subtle); color: var(--text-primary); }
@@ -680,8 +688,12 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 /* Editing: each label sits close to its own box (8px) with more room above it (24px) */
 .modal-meta:has(#re-prompt) > .label-xs { margin-top: 10px; margin-bottom: -6px; }
 .modal-notes:has(#re-liked) label[for="re-change"] { margin-top: 16px; }
-.bench .input-affix, .bench .segmented { margin-top: 6px; }
-.bench .input { padding-top: 6px; padding-bottom: 6px; }
+/* Editing: compact controls so each result box is about as tall as when viewing */
+.bench .input-affix, .bench .segmented { margin-top: 2px; }
+.bench .input { padding-top: 3px; padding-bottom: 3px; font-size: 15px; line-height: 20px; }
+.bench .segmented { padding: 2px; }
+.bench .segmented button { padding: 2px 12px; font-size: 14px; line-height: 20px; }
+.bench:has(.segmented, .input) { padding-top: 8px; padding-bottom: 9px; }
 
 .dialog {
   position: relative; width: 460px; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px;

@@ -957,10 +957,10 @@
         <div class="modal-player">
           ${r.videoUrl ? realPlayer({ url: r.videoUrl, name: r.file, duration: Number.parseFloat(r.duration) || null }) : `<div class="player-card">${videoBlock('m-' + r.id, r.file)}${playerBar('m-' + r.id, true)}</div>`}
           <div class="modal-notes">
-            ${ed ? `<label class="k" for="re-liked">What you liked</label><textarea class="input re-text" id="re-liked" data-run-edit="liked" rows="3">${esc(ed.liked)}</textarea>
-            <label class="k" for="re-change">What to change</label><textarea class="input re-text" id="re-change" data-run-edit="change" rows="3">${esc(ed.change)}</textarea>`
-            : `<p class="k">What you liked</p><p class="v">${esc(r.liked || '—')}</p>
-            <p class="k">What to change</p><p class="v">${esc(r.change || '—')}</p>`}
+            ${ed ? `<label class="k" for="re-liked">What you liked</label><textarea class="input re-text" id="re-liked" data-run-edit="liked" rows="2">${esc(ed.liked)}</textarea>
+            <label class="k" for="re-change">What to change</label><textarea class="input re-text" id="re-change" data-run-edit="change" rows="2">${esc(ed.change)}</textarea>`
+            : `<p class="k">What you liked</p><div class="prompt-scroll-wrap note-wrap"><div class="prompt-scroll note-scroll" tabindex="0" aria-label="What you liked">${esc(r.liked || '—')}</div></div>
+            <p class="k">What to change</p><div class="prompt-scroll-wrap note-wrap"><div class="prompt-scroll note-scroll" tabindex="0" aria-label="What to change">${esc(r.change || '—')}</div></div>`}
           </div>
         </div>
         <div class="modal-meta">
@@ -984,7 +984,6 @@
             <div class="bench"><p class="k">Editability</p>${passFail('editable', 'Editability')}</div>
             <div class="bench"><label class="k" for="re-quality">Quality</label><div class="input-affix">${runEditInput(ed, 'quality', 'Quality', 'inputmode="decimal" placeholder="e.g. 4.2"')}<span class="affix">/ 5</span></div>${fieldError(ed.errors.quality)}</div>
           </div>
-          <p class="field-hint">Skills, level, token cost and the video can't be changed.</p>
           <div class="modal-actions">
             <button type="button" class="btn btn-secondary" data-action="run-edit-cancel" ${ed.saving ? 'disabled' : ''}>Cancel</button>
             <button type="button" class="btn btn-primary" data-action="run-edit-save" ${ed.saving ? 'disabled' : ''}>${ed.saving ? 'Saving…' : 'Save changes'}</button>
@@ -1237,8 +1236,19 @@
     const ed = state.runEdit && showRun && state.runEdit.id === run.id ? state.runEdit : null;
     const runKey = showRun ? run.id + '|' + page + (ed ? '|edit' + ed.v : '') : '';
     if (runLayer.dataset.key !== runKey) {
+      // Same run, only switching between viewing and editing: keep the loaded video (and
+      // where it's playing) and don't replay the pop-in, so the card doesn't flash.
+      const oldKey = runLayer.dataset.key || '', base = showRun ? run.id + '|' + page : null;
+      const sameRun = !!base && (oldKey === base || oldKey.startsWith(base + '|'));
+      const keptCard = sameRun ? runLayer.querySelector('.modal-player .player-card') : null;
       runLayer.innerHTML = showRun ? runModal(run, page === 'archive' ? 'archive' : 'run') : '';
       runLayer.dataset.key = runKey;
+      if (keptCard) {
+        const fresh = runLayer.querySelector('.modal-player .player-card');
+        const src = el => { const v = el && el.querySelector('video'); return v ? v.getAttribute('src') : null; };
+        if (fresh && src(fresh) === src(keptCard)) fresh.replaceWith(keptCard);
+        const scrim = runLayer.querySelector('.scrim'); scrim && scrim.classList.add('no-anim');
+      }
       if (showRun && !state.confirm && !ed) { const m = $('#modal'); m && m.focus(); }
       if (showRun) {
         alignRunCard();
@@ -1834,6 +1844,10 @@
     const v = e.target;
     if (!(v instanceof HTMLVideoElement) || !v.classList.contains('vcard-still')) return;
     if (Number.isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration / 2;
+  }, true);
+  document.addEventListener('loadeddata', e => {
+    const v = e.target;
+    if (v instanceof HTMLVideoElement && v.parentElement && v.parentElement.classList.contains('real-video')) v.parentElement.classList.add('is-loaded');
   }, true);
   document.addEventListener('seeked', e => {
     if (!(e.target instanceof HTMLVideoElement) || !e.target.classList.contains('vcard-still')) return;
