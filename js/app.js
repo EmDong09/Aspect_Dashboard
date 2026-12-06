@@ -842,19 +842,130 @@
 
   /* --------------------------------------------------------------- modals */
 
+  // Editing an uploaded run (details card). Only the benchmark results, the original
+  // prompt and the feedback can change. Skills, level, version, token cost and the video
+  // stay read-only and are never sent in the update (skills/level drive best-run picks).
+  function startRunEdit(r) {
+    const num = v => { const n = Number.parseFloat(String(v)); return Number.isFinite(n) ? String(n) : ''; }; // "85%" → 85, "4 / 5" → 4
+    state.runEdit = {
+      id: r.id, v: 0, saving: false, errors: {},
+      prompt: r.prompt || '', complete: r.complete === 'Fail' ? 'Fail' : 'Pass', editable: r.editable === 'No' ? 'Fail' : 'Pass',
+      fidelity: num(r.fidelity), quality: num(r.quality), liked: r.liked || '', change: r.change || ''
+    };
+  }
+  function runEditInput(ed, key, label, attrs = '') {
+    return `<input class="input ${ed.errors[key] ? 'is-invalid' : ''}" id="re-${key}" data-run-edit="${key}" value="${esc(ed[key])}" aria-label="${label}" autocomplete="off" ${ed.errors[key] ? 'aria-invalid="true"' : ''} ${attrs}>`;
+  }
+  // Edit mode on the run details card. When it opens, the prompt box ends level with the
+  // bottom of the video; the "What you liked" box starts level with the benchmark result
+  // boxes (and its label level with "Benchmark results"). The prompt box can still be
+  // dragged taller; after that its height is left as the person set it. Layout only.
+  function alignRunEdit() {
+    alignRunEditLayout();
+    // Remember the height set here, so only a drag by the person counts as "resized".
+    const prompt = $('#re-prompt');
+    if (prompt && state.runEdit && !state.runEdit.promptH) prompt.dataset.fitH = prompt.getBoundingClientRect().height;
+  }
+  function alignRunEditLayout() {
+    const modal = $('#modal');
+    const ed = state.runEdit;
+    const card = modal && modal.querySelector('.modal-player .player-card');
+    const prompt = modal && modal.querySelector('#re-prompt');
+    const notes = modal && modal.querySelector('.modal-notes');
+    if (!ed || !card || !prompt || !notes) return;
+    const labels = [...notes.querySelectorAll('label.k')];
+    notes.style.paddingTop = ''; labels.forEach(l => { l.style.marginBottom = ''; });
+    prompt.style.height = ed.promptH ? `${ed.promptH}px` : '';
+    const c = card.getBoundingClientRect(), pr = prompt.getBoundingClientRect();
+    if (pr.left < c.right) return; // columns stacked on a narrow screen: nothing to line up
+    const fitPrompt = () => { // bottom of the prompt box level with the bottom of the video
+      if (ed.promptH) return;
+      for (let i = 0; i < 3; i++) {
+        const off = card.getBoundingClientRect().bottom - prompt.getBoundingClientRect().bottom;
+        if (Math.abs(off) < 0.5) break;
+        const h = prompt.getBoundingClientRect().height + off;
+        if (h < 72) return; // too short to be a usable text box
+        prompt.style.height = `${h}px`;
+      }
+    };
+    fitPrompt();
+    if (!prompt.dataset.watched && window.ResizeObserver) { // the person dragged the box: keep that height
+      prompt.dataset.watched = '1';
+      new ResizeObserver(() => {
+        const h = prompt.getBoundingClientRect().height;
+        if (!state.runEdit || !prompt.isConnected || !prompt.dataset.fitH || !h) return;
+        const known = state.runEdit.promptH || Number(prompt.dataset.fitH);
+        if (Math.abs(h - known) > 1) { state.runEdit.promptH = h; alignRunEdit(); }
+      }).observe(prompt);
+    }
+    const benchLabel = [...modal.querySelectorAll('.modal-meta .label-xs')].find(el => el.textContent.trim() === 'Benchmark results');
+    const benchGrid = modal.querySelector('.modal-meta .bench-grid');
+    const liked = notes.querySelector('#re-liked');
+    const likedLabel = notes.querySelector('label[for="re-liked"]');
+    if (!benchLabel || !benchGrid || !liked || !likedLabel) return;
+    // Same space between label and box on both sides, so labels and boxes both line up.
+    const extra = (benchGrid.getBoundingClientRect().top - benchLabel.getBoundingClientRect().bottom)
+      - (liked.getBoundingClientRect().top - likedLabel.getBoundingClientRect().bottom);
+    labels.forEach(l => { l.style.marginBottom = `${extra}px`; });
+    const shift = benchGrid.getBoundingClientRect().top - liked.getBoundingClientRect().top;
+    notes.style.paddingTop = `${Math.max(0, parseFloat(getComputedStyle(notes).paddingTop) + shift)}px`;
+    fitPrompt(); // the padding can move the card slightly
+  }
+
+  async function saveRunEdit() {
+    const ed = state.runEdit;
+    const run = ed && findRun(ed.id);
+    if (!run || ed.saving) return;
+    const errors = {};
+    const f = toNumber(ed.fidelity), q = toNumber(ed.quality);
+    if (isNaN(f)) errors.fidelity = 'Enter the fidelity score.'; else if (f < 0 || f > 100) errors.fidelity = 'Fidelity is a percentage from 0 to 100.';
+    if (isNaN(q)) errors.quality = 'Enter the quality score.'; else if (q < 0 || q > 5) errors.quality = 'Quality is a score from 0 to 5.';
+    ed.errors = errors; ed.v++;
+    if (Object.keys(errors).length) { renderModal(); const el = $('#re-' + Object.keys(errors)[0]); el && el.focus(); return; }
+    ed.saving = true; renderModal();
+    try {
+      await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(run.id)}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify({
+          original_prompt: ed.prompt.trim(),
+          complete: ed.complete === 'Pass', editable: ed.editable === 'Pass', fidelity_percent: f, quality_score: q,
+          liked_feedback: ed.liked.trim(), change_feedback: ed.change.trim()
+        })
+      });
+      Object.assign(run, {
+        prompt: ed.prompt.trim(),
+        complete: ed.complete, editable: ed.editable === 'Pass' ? 'Yes' : 'No', fidelity: `${f}%`, quality: `${q} / 5`,
+        liked: ed.liked.trim(), change: ed.change.trim()
+      });
+      state.runEdit = null;
+      refreshSkillStats();
+      render(); renderModal();
+      toast('Run updated');
+    } catch (error) {
+      ed.saving = false; ed.v++; renderModal();
+      toast(`Could not save changes: ${error.message || 'try again.'}`);
+    }
+  }
+
   function runModal(r, context) {
     const archive = context === 'archive';
+    const ed = state.runEdit && state.runEdit.id === r.id ? state.runEdit : null;
+    const passFail = (key, label) => `<div class="segmented re-seg" role="radiogroup" aria-label="${label}">${['Pass', 'Fail'].map(o =>
+      `<button type="button" role="radio" aria-checked="${ed[key] === o}" data-action="run-edit-set" data-key="${key}" data-value="${o}">${o}</button>`).join('')}</div>`;
     return `<div class="scrim" data-action="scrim">
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1" id="modal">
         <div class="modal-player">
           ${r.videoUrl ? realPlayer({ url: r.videoUrl, name: r.file, duration: Number.parseFloat(r.duration) || null }) : `<div class="player-card">${videoBlock('m-' + r.id, r.file)}${playerBar('m-' + r.id, true)}</div>`}
           <div class="modal-notes">
-            <p class="k">What you liked</p><p class="v">${esc(r.liked || '—')}</p>
-            <p class="k">What to change</p><p class="v">${esc(r.change || '—')}</p>
+            ${ed ? `<label class="k" for="re-liked">What you liked</label><textarea class="input re-text" id="re-liked" data-run-edit="liked" rows="3">${esc(ed.liked)}</textarea>
+            <label class="k" for="re-change">What to change</label><textarea class="input re-text" id="re-change" data-run-edit="change" rows="3">${esc(ed.change)}</textarea>`
+            : `<p class="k">What you liked</p><p class="v">${esc(r.liked || '—')}</p>
+            <p class="k">What to change</p><p class="v">${esc(r.change || '—')}</p>`}
           </div>
         </div>
         <div class="modal-meta">
           <div class="modal-title-row"><h2 class="modal-title" id="modal-title">${esc(r.file)}</h2>
+            ${ed ? '<span class="tag tag-brand">Editing</span>' : `<button type="button" class="btn btn-secondary btn-sm modal-edit" data-action="run-edit">${ic('pencil', 14)} Edit</button>`}
             <button type="button" class="close-btn" data-action="close-modal" aria-label="Close">${ic('x', 20)}</button></div>
           <p class="muted">Uploaded ${fmtLong(r.date)} · ${esc(r.time)}</p>
           <dl class="meta-grid">
@@ -862,10 +973,22 @@
             <dt>Level</dt><dd>${levelTag(r.level)}${r.best ? bestTag() : ''}</dd>
             <dt>Token cost</dt><dd>${esc(r.tokens)}${archive && r.tokens !== '—' ? ' tokens' : ''}${archive && r.cost && r.cost !== '—' ? ' · ' + esc(r.cost) : ''}</dd>
           </dl>
-          <p class="label-xs">Original prompt</p>
-          <div class="prompt-scroll-wrap"><div class="prompt-scroll" tabindex="0" aria-label="Original prompt">${esc(r.prompt || 'No prompt recorded')}</div></div>
+          ${ed ? `<label class="label-xs" for="re-prompt">Original prompt</label>
+          <textarea class="input re-text" id="re-prompt" data-run-edit="prompt" rows="4">${esc(ed.prompt)}</textarea>`
+          : `<p class="label-xs">Original prompt</p>
+          <div class="prompt-scroll-wrap"><div class="prompt-scroll" tabindex="0" aria-label="Original prompt">${esc(r.prompt || 'No prompt recorded')}</div></div>`}
           <p class="label-xs">Benchmark results</p>
-          <div class="bench-grid">
+          ${ed ? `<div class="bench-grid">
+            <div class="bench"><p class="k">Completion</p>${passFail('complete', 'Completion')}</div>
+            <div class="bench"><label class="k" for="re-fidelity">Fidelity</label><div class="input-affix">${runEditInput(ed, 'fidelity', 'Fidelity', 'inputmode="decimal" placeholder="e.g. 85"')}<span class="affix">%</span></div>${fieldError(ed.errors.fidelity)}</div>
+            <div class="bench"><p class="k">Editability</p>${passFail('editable', 'Editability')}</div>
+            <div class="bench"><label class="k" for="re-quality">Quality</label><div class="input-affix">${runEditInput(ed, 'quality', 'Quality', 'inputmode="decimal" placeholder="e.g. 4.2"')}<span class="affix">/ 5</span></div>${fieldError(ed.errors.quality)}</div>
+          </div>
+          <p class="field-hint">Skills, level, token cost and the video can't be changed.</p>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" data-action="run-edit-cancel" ${ed.saving ? 'disabled' : ''}>Cancel</button>
+            <button type="button" class="btn btn-primary" data-action="run-edit-save" ${ed.saving ? 'disabled' : ''}>${ed.saving ? 'Saving…' : 'Save changes'}</button>
+          </div>` : `<div class="bench-grid">
             <div class="bench"><p class="k">Completion</p><p class="v">${esc(r.complete)}</p></div>
             <div class="bench"><p class="k">Fidelity</p><p class="v">${esc(r.fidelity)}</p></div>
             <div class="bench"><p class="k">Editability</p><p class="v">${r.editable === 'Yes' ? 'Pass' : r.editable === 'No' ? 'Fail' : esc(r.editable)}</p></div>
@@ -876,7 +999,7 @@
             ${archive
               ? `<button type="button" class="btn btn-danger-outline" data-action="delete-run" data-id="${r.id}">${ic('trash', 16)} Delete</button>`
               : `<a class="btn btn-primary" href="#/archive/${r.id}">Open in archive</a>`}
-          </div>
+          </div>`}
         </div>
       </div></div>`;
   }
@@ -1111,11 +1234,12 @@
     root.hidden = false; document.body.style.overflow = 'hidden';
 
     const runLayer = layer(root, 'run');
-    const runKey = showRun ? run.id + '|' + page : '';
+    const ed = state.runEdit && showRun && state.runEdit.id === run.id ? state.runEdit : null;
+    const runKey = showRun ? run.id + '|' + page + (ed ? '|edit' + ed.v : '') : '';
     if (runLayer.dataset.key !== runKey) {
       runLayer.innerHTML = showRun ? runModal(run, page === 'archive' ? 'archive' : 'run') : '';
       runLayer.dataset.key = runKey;
-      if (showRun && !state.confirm) { const m = $('#modal'); m && m.focus(); }
+      if (showRun && !state.confirm && !ed) { const m = $('#modal'); m && m.focus(); }
       if (showRun) {
         alignRunCard();
         const modalEl = runLayer.querySelector('#modal'); // measure again once the pop-in animation settles
@@ -1151,6 +1275,7 @@
     const prev = state.route;
     state.route = parseRoute();
     state.openMenu = null;
+    if (state.runEdit && state.runEdit.id !== state.route.id) state.runEdit = null;
     if (prev.page !== state.route.page) {
       if (state.route.page !== 'skills') state.skillsEdit = null;
       render();
@@ -1203,11 +1328,12 @@
     toast(`${r.file} deleted permanently`);
   }
 
-  // Run details card: the Original prompt box ends level with the bottom of the video, and
+  // Run details card (view mode): the Original prompt box ends level with the bottom of the video, and
   // "What you liked" starts level with "Benchmark results". Layout only.
   let runCardObserver = null;
   function alignRunCard() {
     const modal = $('#modal');
+    if (modal && modal.querySelector('#re-prompt')) { alignRunEdit(); return; } // edit mode has its own layout
     const card = modal && modal.querySelector('.modal-player .player-card');
     const box = modal && modal.querySelector('.modal-meta .prompt-scroll');
     const wrap = box && box.parentElement;
@@ -1543,6 +1669,14 @@
         go('#/' + state.route.page + '/' + el.dataset.id); break;
       case 'scrim': if (e.target === el) closeModal(); break;
       case 'close-modal': closeModal(); break;
+      case 'run-edit': {
+        const r = findRun(state.route.id);
+        if (r) { startRunEdit(r); renderModal(); const f = $('#re-prompt'); f && f.focus(); }
+        break;
+      }
+      case 'run-edit-set': if (state.runEdit) { state.runEdit[el.dataset.key] = val; state.runEdit.v++; renderModal(); const b = document.querySelector(`[data-action="run-edit-set"][data-key="${el.dataset.key}"][data-value="${val}"]`); b && b.focus(); } break;
+      case 'run-edit-cancel': state.runEdit = null; renderModal(); { const b = document.querySelector('.modal-edit'); b && b.focus(); } break;
+      case 'run-edit-save': saveRunEdit(); break;
       case 'play': togglePlayer(el.dataset.id); break;
       case 'real-play': {
         const v = document.querySelector('[data-real-player] video');
@@ -1735,6 +1869,9 @@
       state.skillsEdit.rows[Number(el.dataset.bindSkill)].name = el.value;
     } else if (el.dataset.bindSkillDesc != null) {
       state.skillsEdit.rows[Number(el.dataset.bindSkillDesc)].desc = el.value;
+    } else if (el.dataset.runEdit != null && state.runEdit) {
+      state.runEdit[el.dataset.runEdit] = el.value;
+      if (state.runEdit.errors[el.dataset.runEdit]) { delete state.runEdit.errors[el.dataset.runEdit]; el.classList.remove('is-invalid'); el.removeAttribute('aria-invalid'); }
     } else if (el.dataset.newSkillDesc != null) {
       state.upload.newSkillDescs[el.dataset.newSkillDesc] = el.value;
     }

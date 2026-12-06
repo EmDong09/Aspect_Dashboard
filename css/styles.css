@@ -667,6 +667,21 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 .bench .k { font-size: 13px; color: var(--text-muted); }
 .bench .v { font-size: 17px; font-weight: 600; margin-top: 2px; }
 .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+/* Editing an uploaded run in the details card */
+.modal-title-row .modal-edit { margin-left: auto; flex-shrink: 0; }
+.modal-title-row .tag-brand { margin-left: auto; }
+.modal-title-row .modal-title { min-width: 0; overflow-wrap: anywhere; }
+.re-text { width: 100%; resize: vertical; font: inherit; font-size: 15px; line-height: 1.45; }
+.modal-notes .re-text { min-height: 72px; }
+.modal-meta:has(#re-prompt) > * { flex-shrink: 0; } /* keep that height; the column scrolls if needed */
+/* Editing: the video keeps its full size on short windows; the feedback below it scrolls instead */
+.modal-player:has(#re-liked) { overflow-y: auto; }
+.modal-player:has(#re-liked) > * { flex-shrink: 0; }
+/* Editing: each label sits close to its own box (8px) with more room above it (24px) */
+.modal-meta:has(#re-prompt) > .label-xs { margin-top: 10px; margin-bottom: -6px; }
+.modal-notes:has(#re-liked) label[for="re-change"] { margin-top: 16px; }
+.bench .input-affix, .bench .segmented { margin-top: 6px; }
+.bench .input { padding-top: 6px; padding-bottom: 6px; }
 
 .dialog {
   position: relative; width: 460px; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px;
