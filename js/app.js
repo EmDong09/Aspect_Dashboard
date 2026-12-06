@@ -386,9 +386,13 @@
   // Always shown on the right of the filter row; disabled until a filter or search is set.
   const clearFiltersBtn = (scope, v) => `<button type="button" class="link-btn clear-filters" data-action="clear-filters" data-scope="${scope}" ${filtersActive(v) ? '' : 'disabled'}>${ic('x', 14)} Clear filters</button>`;
 
+  // Archive thumbnails: a still from the middle of the video (seeked once its length is
+  // known), so the card shows what the run is about rather than a blank first frame.
+  const midThumb = r => r.videoUrl ? `<video class="vcard-still" src="${esc(r.videoUrl)}" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video>` : '';
+
   function archiveCard(r) {
     return `<article class="vcard has-hover">
-      <div class="vcard-thumb">
+      <div class="vcard-thumb">${midThumb(r)}
         <span class="tl">${levelTag(r.level)}</span>${r.best ? `<span class="tr">${bestTag()}</span>` : ''}
         <span class="play-btn" aria-hidden="true">${ic('play', 18)}</span>
         <span class="duration">${r.duration}</span>
@@ -448,7 +452,7 @@
       <div class="alert" role="note">${ic('info', 16)} Deleted videos stay here for 30 days, then they're removed permanently. Restore a video to move it back to the archive with its benchmark results.</div>
       <p class="muted">${list.length === total ? total : list.length + ' of ' + total} deleted video${total === 1 ? '' : 's'}</p>
       ${list.length ? `<section class="video-grid" aria-label="Deleted videos">${list.map(r => `<article class="vcard is-deleted">
-          <div class="vcard-thumb"><span class="tl">${levelTag(r.level)}</span><span class="play-btn" aria-hidden="true">${ic('play', 18)}</span><span class="duration">${r.duration}</span></div>
+          <div class="vcard-thumb">${midThumb(r)}<span class="tl">${levelTag(r.level)}</span><span class="play-btn" aria-hidden="true">${ic('play', 18)}</span><span class="duration">${r.duration}</span></div>
           <div class="vcard-body">
             <div class="vcard-title-row"><h3 class="vcard-title">${esc(r.file)}</h3><span class="days-left ${r.daysLeft <= 3 ? 'urgent' : ''}">${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'} left</span></div>
             <div class="tag-row">${r.skills.map(s => skillTagWithTip(s, r.id)).join('')}</div>
@@ -1612,6 +1616,16 @@
     if (e.target.id === 'upload-form') { e.preventDefault(); reviewUpload(); }
     if (e.target.id === 'sign-in-form') { e.preventDefault(); submitSignIn(e.target); }
   });
+
+  // Jump each archive thumbnail to the middle of its video once the length is known.
+  document.addEventListener('loadedmetadata', e => {
+    const v = e.target;
+    if (!(v instanceof HTMLVideoElement) || !v.classList.contains('vcard-still')) return;
+    if (Number.isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration / 2;
+  }, true);
+  document.addEventListener('seeked', e => {
+    if (e.target instanceof HTMLVideoElement && e.target.classList.contains('vcard-still')) e.target.classList.add('is-ready');
+  }, true);
 
   document.addEventListener('input', e => {
     const el = e.target;
