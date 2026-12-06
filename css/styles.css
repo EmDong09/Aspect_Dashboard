@@ -83,7 +83,7 @@ p, h1, h2, h3 { margin: 0; }
 .sidebar-flex { flex: 1; }
 /* Sign out: outlined button above the spend card, left-aligned with the nav items. */
 .sign-out-btn {
-  align-self: flex-start; margin-bottom: 12px; padding: 9px 16px; border-radius: 10px;
+  align-self: flex-start; margin: 0 12px 12px; padding: 9px 16px; border-radius: 10px; /* left edge lines up with the nav labels */
   border: 1px solid rgba(255, 255, 255, 0.28); background: transparent;
   font-size: 15px; font-weight: 500; line-height: 1.2; color: var(--text-nav);
   transition: background-color .15s, border-color .15s, color .15s;
@@ -91,6 +91,7 @@ p, h1, h2, h3 { margin: 0; }
 .sign-out-btn:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.5); color: #fff; }
 .sign-out-btn:focus-visible { outline: 2px solid var(--brand-bright); outline-offset: 2px; }
 .sign-out-btn[hidden] { display: none; }
+.sign-out-btn:last-child { margin-bottom: 0; } /* last in the sidebar: same 28px from the bottom as from the left */
 .token-spend {
   display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px;
   background: rgba(255, 255, 255, 0.07);
