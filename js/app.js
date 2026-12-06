@@ -494,6 +494,7 @@
       }).join('');
     }
     return `<header class="page-header"><h1 class="page-title">Evaluating skills</h1></header>
+      ${editing ? `<div class="alert" role="note">${ic('info', 16)} Removing a skill moves every test run tagged only with that skill to Recently deleted. Runs that also include other skills stay in the archive.</div>` : ''}
       <section class="card table-card" aria-labelledby="all-skills">
         <div class="table-card-header" style="padding:16px 20px">
           <div><h2 class="card-title" id="all-skills">All skills</h2>
@@ -507,8 +508,7 @@
         <div class="table-scroll"><table class="table skills-table ${editing ? '' : 'with-desc'}">
           <thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join('')}${editing ? '<th><span class="visually-hidden">Remove</span></th>' : ''}</tr></thead>
           <tbody>${editing ? `<tr class="add-skill-row"><td colspan="${head.length + 1}"><button type="button" class="link-btn" data-action="add-skill" ${state.skillsSaving ? 'disabled' : ''}>${ic('plus', 14)} Add skill</button></td></tr>` : ''}${body}</tbody></table></div>
-      </section>
-      ${editing ? `<div class="alert" role="note">${ic('info', 16)} Removing a skill moves every test run tagged only with that skill to Recently deleted. Runs that also include other skills stay in the archive.</div>` : ''}`;
+      </section>`;
   }
 
   /* ---------------------------------------------------------- upload flow */
