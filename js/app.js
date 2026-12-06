@@ -796,12 +796,12 @@
       <p class="note">${ic('info', 16)} Your pick sets the best version for this skill and level. Each comparison also helps refine the quality rubric, so future runs are scored more like your team would score them.</p>
       <div class="compare-grid">
         <section class="card compare-card" aria-label="${target.best ? 'Current best' : 'Earlier run'}">
-          <div class="compare-head">${tag(target.best ? 'Current best' : 'Earlier run', target.best ? 'green' : 'grey')}<span class="name">${esc(target.file)}</span><span class="meta">v${target.version} · ${esc(target.quality)} · ${esc(target.tokens)} tokens</span></div>
+          <div class="compare-head">${tag(target.best ? 'Current best' : 'Earlier run', target.best ? 'green' : 'grey')}<span class="name">${esc(target.file)}</span><span class="meta">${esc(target.quality)} · ${esc(target.tokens)} tokens</span></div>
           ${videoBlock('cmp-best', '')}${playerBar('cmp-best')}
           <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="best">${target.best ? 'Keep current best' : 'Choose this run as Best'}</button>
         </section>
         <section class="card compare-card" aria-label="New run">
-          <div class="compare-head">${tag('New run', 'brand')}<span class="name">${esc(run.file)}</span><span class="meta">v${run.version} · ${esc(run.quality)} · ${esc(run.tokens)} tokens</span></div>
+          <div class="compare-head">${tag('New run', 'brand')}<span class="name">${esc(run.file)}</span><span class="meta">${esc(run.quality)} · ${esc(run.tokens)} tokens</span></div>
           ${videoBlock('cmp-new', '')}${playerBar('cmp-new')}
           <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="new">Choose new run as Best</button>
         </section>
@@ -859,8 +859,7 @@
           <p class="muted">Uploaded ${fmtLong(r.date)} · ${esc(r.time)}</p>
           <dl class="meta-grid">
             <dt>Skills</dt><dd>${r.skills.map(s => tag(s, 'grey')).join('')}</dd>
-            <dt>Level</dt><dd>${levelTag(r.level)}</dd>
-            <dt>Version</dt><dd>v${r.version}${r.best ? bestTag() : ''}</dd>
+            <dt>Level</dt><dd>${levelTag(r.level)}${r.best ? bestTag() : ''}</dd>
             <dt>Token cost</dt><dd>${esc(r.tokens)}${archive && r.tokens !== '—' ? ' tokens' : ''}${archive && r.cost && r.cost !== '—' ? ' · ' + esc(r.cost) : ''}</dd>
           </dl>
           <p class="label-xs">Original prompt</p>
