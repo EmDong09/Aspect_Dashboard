@@ -40,18 +40,22 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 
 | Route | Figma frame | What works |
 | --- | --- | --- |
-| `#/overview` | 01 · Overview | Day/Week/Month/Year/All toggle, live run-count, average-token and completion metrics, and up to 10 recent runs in the selected range. Each row opens the run detail. |
+| `#/overview` | 01 · Overview | Day/Week/Month/Year/All toggle, live run-count, average-token and completion metrics, and up to 10 recent runs in the selected range (each shows its skill name). Each row opens the run detail. |
 | `#/runs` | 01b · All runs | Search, Skill/Level/Quality/Date filters, sort, pagination, Export CSV of the filtered rows. |
-| `#/runs/:id` | 01c · Run detail | Run modal with private video playback, prompt, benchmark results and "Open in archive". |
+| `#/runs/:id` | 01c · Run detail | Run modal with private video playback, skills, level, token cost, prompt, benchmark results, feedback, **Edit** and "Open in archive". |
 | `#/upload` | 02, 02b, 03, 04b, 05, 05b | Four steps. **Enter run**: run details (skills with add-new, level, token cost, prompt, drag-and-drop video) and benchmark results from local testing (Complete, Editable, Fidelity %, Quality / 5). **Review & upload**: run info and results as cards; Upload run saves the run. **Quality check**: compare against the current best for that skill and level. **Feedback**: what you liked and what to change, plus an optional suggested prompt you can edit and copy. |
-| `#/skills` | 06b, 06d | Skills table with descriptions, **Edit skills** (rename, remove with undo, add, save, cancel). |
-| `#/archive` | 07 to 07g | Video grid, multi-skill filter with search, level filter with "Best runs only", tag tooltips, hover state, preview modal, delete with confirmation. |
+| `#/skills` | 06b, 06d | Skills table with descriptions and stats that update as runs are uploaded, **Edit skills** (rename, remove with undo, add, save, cancel). |
+| `#/archive` | 07 to 07h | Video grid with mid-video thumbnails, search, multi-skill filter with search, level filter with "Best runs only", tag tooltips, hover state, preview modal with **Edit**, delete with confirmation. |
 | `#/deleted` | 08 · Recently deleted | Days-left countdown (red at 3 days or fewer), restore, delete forever, delete all. |
 
 ### Behavior worth knowing
 
 - **Benchmark results are entered by hand** from local testing. Skill(s), Fidelity (0–100) and Quality (0–5) are required; the form flags anything missing or out of range. Runs at level and the upload date fill in automatically.
 - **Uploading a run** accepts MP4 and MOV files, stores them in the private bucket with the matching content type, and saves run details and skill links in Postgres. The first run for a selected skill set and level stays unranked. A later matching run opens Quality check so a reviewer can compare both and choose Best. Feedback is saved when submitted.
+- **Editing a run** (Edit on the run details card) can change only the benchmark results (Completion, Editability, Fidelity, Quality), the original prompt and the feedback. Skills, level, token cost and the video are read-only and are never sent in the update, because skills and level decide which run is Best.
+- **The run details card** keeps the Original prompt box level with the bottom of the video and lines up "What you liked" with "Benchmark results". The prompt and feedback boxes scroll when the text is long. The editing card keeps the same size and layout as the normal card.
+- **Evaluating skills stats** (tests covering, levels, best quality, last run) are recalculated from the loaded runs whenever the page renders, so new uploads show up without refreshing.
+- **Archive thumbnails** show a frame from the middle of each video and are reused while filtering, so the grid doesn't reload.
 - **Removing a skill** moves runs tagged *only* with that skill to Recently deleted. This matches the warning in the Figma file. **Renaming a skill** updates every run that uses it.
 - **Escape** closes menus and dialogs. Focus stays inside open dialogs, and every control works from the keyboard.
 
@@ -59,7 +63,8 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 
 - **Run and skill data comes from Supabase after sign-in.** Overview metrics are calculated from saved runs in the selected time range. An empty range shows zero runs and unavailable averages; prototype run samples are not shown.
 - **Run uploads collect token counts, not dollar costs.** The monthly USD spend card therefore says it is not recorded; `$5,000` is the reference budget, not a calculated spend total.
-- **The suggested prompt** combines the original prompt with the user's feedback on what to preserve and change. It is assembled locally; no AI model is called.
+- **The suggested prompt** combines the original prompt with the user's feedback on what to preserve and change. It is available once "What should change" is filled in, and it is assembled locally; no AI model is called.
+- **Run versions are not tracked.** Version numbers are not shown on tables, cards or the quality check (Export CSV still includes a `version` column).
 - **MOV playback depends on browser codec support.** The dashboard accepts and stores QuickTime files, but some MOV codecs may not preview in a browser.
 - **Sign-in lasts for one browser tab.** Refreshing that tab keeps you signed in. Closing the tab, signing out, opening the site in a new or duplicated tab, or 30 minutes without activity signs you out. The session is kept in the tab's `sessionStorage`, not shared across tabs.
 
