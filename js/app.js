@@ -1116,6 +1116,13 @@
       runLayer.innerHTML = showRun ? runModal(run, page === 'archive' ? 'archive' : 'run') : '';
       runLayer.dataset.key = runKey;
       if (showRun && !state.confirm) { const m = $('#modal'); m && m.focus(); }
+      if (showRun) {
+        alignRunCard();
+        const modalEl = runLayer.querySelector('#modal'); // measure again once the pop-in animation settles
+        if (modalEl) modalEl.addEventListener('animationend', alignRunCard, { once: true });
+        const card = runLayer.querySelector('.modal-player .player-card'); // and if the player resizes
+        if (card && window.ResizeObserver) { runCardObserver && runCardObserver.disconnect(); runCardObserver = new ResizeObserver(() => alignRunCard()); runCardObserver.observe(card); }
+      } else if (runCardObserver) { runCardObserver.disconnect(); runCardObserver = null; }
     }
 
     const confirmLayer = layer(root, 'confirm');
@@ -1194,6 +1201,36 @@
     state.runs = state.runs.filter(item => item.id !== r.id);
     render();
     toast(`${r.file} deleted permanently`);
+  }
+
+  // Run details card: the Original prompt box ends level with the bottom of the video, and
+  // "What you liked" starts level with "Benchmark results". Layout only.
+  let runCardObserver = null;
+  function alignRunCard() {
+    const modal = $('#modal');
+    const card = modal && modal.querySelector('.modal-player .player-card');
+    const box = modal && modal.querySelector('.modal-meta .prompt-scroll');
+    const wrap = box && box.parentElement;
+    const notes = modal && modal.querySelector('.modal-notes');
+    if (!card || !box || !wrap || !notes) return;
+    box.style.height = ''; box.style.maxHeight = ''; wrap.style.flexShrink = ''; notes.style.paddingTop = '';
+    if (box.getBoundingClientRect().left < card.getBoundingClientRect().right) return; // stacked on a narrow screen
+    const fit = () => {
+      for (let i = 0; i < 4; i++) {
+        const off = card.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
+        if (Math.abs(off) < 0.5) return;
+        const h = box.getBoundingClientRect().height + off;
+        if (h < 44) { box.style.height = ''; box.style.maxHeight = ''; wrap.style.flexShrink = ''; return; } // no room: keep the default
+        wrap.style.flexShrink = '0'; box.style.maxHeight = 'none'; box.style.height = `${h}px`;
+      }
+    };
+    fit();
+    const bench = [...modal.querySelectorAll('.modal-meta .label-xs')].find(el => el.textContent.trim() === 'Benchmark results');
+    const first = notes.firstElementChild;
+    if (!bench || !first) return;
+    const shift = bench.getBoundingClientRect().top - first.getBoundingClientRect().top;
+    notes.style.paddingTop = `${Math.max(0, parseFloat(getComputedStyle(notes).paddingTop) + shift)}px`;
+    fit(); // the padding can move the card slightly
   }
 
   function exportCsv() {
@@ -1866,6 +1903,7 @@
 
   window.addEventListener('hashchange', onRoute);
   window.addEventListener('resize', balanceSkillsTable);
+  window.addEventListener('resize', () => alignRunCard());
   if (!location.hash) history.replaceState(null, '', '#/overview');
   // Stay signed in across a refresh of the same tab (see restoreSession in supabase.js).
   const IDLE_MESSAGE = 'You were signed out after 30 minutes of inactivity.';
