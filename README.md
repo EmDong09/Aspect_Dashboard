@@ -64,7 +64,7 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 - **Run and skill data comes from Supabase after sign-in.** Overview metrics are calculated from saved runs in the selected time range. An empty range shows zero runs and unavailable averages; prototype run samples are not shown.
 - **Run uploads collect token counts, not dollar costs.** The monthly USD spend card therefore says it is not recorded; `$5,000` is the reference budget, not a calculated spend total.
 - **The suggested prompt** combines the original prompt with the user's feedback on what to preserve and change. It is available once "What should change" is filled in, and it is assembled locally; no AI model is called.
-- **Run versions are not tracked.** Version numbers are not shown on tables, cards or the quality check (Export CSV still includes a `version` column).
+- **Run versions are not tracked.** Version numbers are not shown on tables, cards, the quality check or the Export CSV.
 - **MOV playback depends on browser codec support.** The dashboard accepts and stores QuickTime files, but some MOV codecs may not preview in a browser.
 - **Sign-in lasts for one browser tab.** Refreshing that tab keeps you signed in. Closing the tab, signing out, opening the site in a new or duplicated tab, or 30 minutes without activity signs you out. The session is kept in the tab's `sessionStorage`, not shared across tabs.
 

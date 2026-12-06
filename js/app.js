@@ -1371,9 +1371,9 @@
 
   function exportCsv() {
     const rows = filteredRuns();
-    const head = ['test_name', 'skill', 'version', 'level', 'runs_at_level', 'completion', 'fidelity', 'editable', 'quality', 'best', 'token_cost', 'uploaded'];
+    const head = ['test_name', 'skill', 'level', 'runs_at_level', 'completion', 'fidelity', 'editable', 'quality', 'best', 'token_cost', 'uploaded'];
     const q = v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
-    const csv = [head.join(',')].concat(rows.map(r => [r.file, skillLabel(r), 'v' + r.version, r.level, r.runsAtLevel, r.complete, r.fidelity, r.editable, r.quality, r.best ? 'yes' : 'no', r.tokens, r.date + ' ' + r.time].map(q).join(','))).join('\n');
+    const csv = [head.join(',')].concat(rows.map(r => [r.file, skillLabel(r), r.level, r.runsAtLevel, r.complete, r.fidelity, r.editable, r.quality, r.best ? 'yes' : 'no', r.tokens, r.date + ' ' + r.time].map(q).join(','))).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     a.download = 'aspect-runs.csv';
