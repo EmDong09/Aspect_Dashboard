@@ -108,7 +108,7 @@ p, h1, h2, h3 { margin: 0; }
 .page-header .spacer { flex: 1; }
 .page-title { font-size: 30px; font-weight: 600; line-height: 1.4; }
 @media (min-width: 1025px) { .page-title { white-space: nowrap; } }
-.title-stack { display: flex; flex-direction: column; gap: 2px; }
+.title-stack { display: flex; flex-direction: column; gap: 12px; } /* room between Back and the page title */
 .back-link { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--brand-primary); }
 .back-link:hover { text-decoration: underline; }
 .header-actions { display: flex; align-items: center; gap: 12px; }
