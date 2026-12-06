@@ -803,7 +803,7 @@
         <section class="card compare-card" aria-label="New run">
           <div class="compare-head">${tag('New run', 'brand')}<span class="name">${esc(run.file)}</span><span class="meta">${esc(run.quality)}</span></div>
           ${videoBlock('cmp-new', '')}${playerBar('cmp-new')}
-          <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="new">Choose new run as Best</button>
+          <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="new">New run is better</button>
         </section>
       </div>`;
   }
