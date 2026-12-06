@@ -62,7 +62,7 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 ## Data behavior and limits
 
 - **Run and skill data comes from Supabase after sign-in.** Overview metrics are calculated from saved runs in the selected time range. An empty range shows zero runs and unavailable averages; prototype run samples are not shown.
-- **Run uploads collect token counts, not dollar costs.** The monthly USD spend card therefore says it is not recorded; `$5,000` is the reference budget, not a calculated spend total.
+- **Run uploads collect token counts, not dollar costs.** The sidebar spend card ("USD spend this month", `$5,000` reference budget) is hidden because budget isn't tracked. It is commented out in `index.html` and its styles remain, so it can be brought back.
 - **The suggested prompt** combines the original prompt with the user's feedback on what to preserve and change. It is available once "What should change" is filled in, and it is assembled locally; no AI model is called.
 - **Run versions are not tracked.** Version numbers are not shown on tables, cards, the quality check or the Export CSV.
 - **MOV playback depends on browser codec support.** The dashboard accepts and stores QuickTime files, but some MOV codecs may not preview in a browser.
