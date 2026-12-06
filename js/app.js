@@ -793,7 +793,7 @@
     const target = findRun(u.compareId);
     return uploadHeader('Quality check') + `
       <h2 class="question">${target.best ? 'Is the new run better than your current best?' : 'Which run is better?'}</h2>
-      <p class="note">${ic('info', 16)} Your pick sets the best version for this skill and level. Each comparison also helps refine the quality rubric, so future runs are scored more like your team would score them.</p>
+      <p class="note">${ic('info', 16)} Your pick sets the best version for this skill and level.</p>
       <div class="compare-grid">
         <section class="card compare-card" aria-label="${target.best ? 'Current best' : 'Earlier run'}">
           <div class="compare-head">${tag(target.best ? 'Current best' : 'Earlier run', target.best ? 'green' : 'grey')}<span class="name">${esc(target.file)}</span><span class="meta">${esc(target.quality)} · ${esc(target.tokens)} tokens</span></div>
