@@ -796,12 +796,12 @@
       <p class="note">${ic('info', 16)} Your pick sets the best version for this skill and level.</p>
       <div class="compare-grid">
         <section class="card compare-card" aria-label="${target.best ? 'Current best' : 'Earlier run'}">
-          <div class="compare-head">${tag(target.best ? 'Current best' : 'Earlier run', target.best ? 'green' : 'grey')}<span class="name">${esc(target.file)}</span><span class="meta">${esc(target.quality)} · ${esc(target.tokens)} tokens</span></div>
+          <div class="compare-head">${tag(target.best ? 'Current best' : 'Earlier run', target.best ? 'green' : 'grey')}<span class="name">${esc(target.file)}</span><span class="meta">${esc(target.quality)}</span></div>
           ${videoBlock('cmp-best', '')}${playerBar('cmp-best')}
           <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="best">${target.best ? 'Keep current best' : 'Choose this run as Best'}</button>
         </section>
         <section class="card compare-card" aria-label="New run">
-          <div class="compare-head">${tag('New run', 'brand')}<span class="name">${esc(run.file)}</span><span class="meta">${esc(run.quality)} · ${esc(run.tokens)} tokens</span></div>
+          <div class="compare-head">${tag('New run', 'brand')}<span class="name">${esc(run.file)}</span><span class="meta">${esc(run.quality)}</span></div>
           ${videoBlock('cmp-new', '')}${playerBar('cmp-new')}
           <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="new">Choose new run as Best</button>
         </section>
