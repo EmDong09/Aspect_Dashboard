@@ -2,7 +2,7 @@
 
 A clickable front-end prototype of **Aspect**, an internal benchmarking dashboard for testing, grading and comparing the After Effects motion-design skills built for an AI agent harness.
 
-It is built from the *Aspect Dashboard* Figma file (page "V2 layout"). Colors, type, spacing, radii and icons come straight from that file's variables and layers.
+It is built from the *Aspect Dashboard* Figma file (latest page "V3 layout"). Colors, type, spacing, radii and icons come straight from that file's variables and layers.
 
 ## Run it locally
 
@@ -61,7 +61,7 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 - **Run uploads collect token counts, not dollar costs.** The monthly USD spend card therefore says it is not recorded; `$5,000` is the reference budget, not a calculated spend total.
 - **The suggested prompt** combines the original prompt with the user's feedback on what to preserve and change. It is assembled locally; no AI model is called.
 - **MOV playback depends on browser codec support.** The dashboard accepts and stores QuickTime files, but some MOV codecs may not preview in a browser.
-- **Sign-in tokens are held in memory.** After a page reload, sign in again.
+- **Sign-in lasts for one browser tab.** Refreshing that tab keeps you signed in. Closing the tab, signing out, opening the site in a new or duplicated tab, or 30 minutes without activity signs you out. The session is kept in the tab's `sessionStorage`, not shared across tabs.
 
 ## Files
 
