@@ -153,9 +153,10 @@
   function currentUser() { return session && session.user ? session.user : null; }
 
   async function uploadVideo(path, file) {
+    const contentType = /\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4';
     return request(`storage/v1/object/benchmark-videos/${path.split('/').map(encodeURIComponent).join('/')}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'video/mp4', 'x-upsert': 'false' },
+      headers: { 'Content-Type': contentType, 'x-upsert': 'false' },
       body: file
     });
   }

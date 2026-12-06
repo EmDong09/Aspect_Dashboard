@@ -23,7 +23,16 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 ## Supabase setup
 
 - Apply `database/schema.sql` from the Aspect harness repository.
-- Create a **private** Storage bucket named `benchmark-videos`, restricted to `video/mp4`. The Free plan allows uploads up to 50 MB per file.
+- Create a **private** Storage bucket named `benchmark-videos`, restricted to `video/mp4` and `video/quicktime`. The Free plan allows uploads up to 50 MB per file.
+- If the database schema was already applied, run this once in the Supabase SQL Editor to allow MOV run outputs:
+
+  ```sql
+  ALTER TABLE public.test_runs
+    DROP CONSTRAINT IF EXISTS test_runs_video_content_type_check;
+  ALTER TABLE public.test_runs
+    ADD CONSTRAINT test_runs_video_content_type_check
+    CHECK (video_content_type IS NULL OR video_content_type IN ('video/mp4', 'video/quicktime'));
+  ```
 - Users must exist in Supabase Auth and have a row in `public.dashboard_members` before they can sign in.
 - The browser uses the publishable key with authenticated user sessions. Do not use a Supabase secret key in this app.
 
@@ -42,7 +51,7 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 ### Behavior worth knowing
 
 - **Benchmark results are entered by hand** from local testing. Skill(s), Fidelity (0–100) and Quality (0–5) are required; the form flags anything missing or out of range. Runs at level and the upload date fill in automatically.
-- **Uploading a run** stores the MP4 in the private bucket and saves run details and skill links in Postgres. The first run for a selected skill set and level stays unranked. A later matching run opens Quality check so a reviewer can compare both and choose Best. Feedback is saved when submitted.
+- **Uploading a run** accepts MP4 and MOV files, stores them in the private bucket with the matching content type, and saves run details and skill links in Postgres. The first run for a selected skill set and level stays unranked. A later matching run opens Quality check so a reviewer can compare both and choose Best. Feedback is saved when submitted.
 - **Removing a skill** moves runs tagged *only* with that skill to Recently deleted. This matches the warning in the Figma file. **Renaming a skill** updates every run that uses it.
 - **Escape** closes menus and dialogs. Focus stays inside open dialogs, and every control works from the keyboard.
 
@@ -51,6 +60,7 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 - **Run and skill data comes from Supabase after sign-in.** Overview metrics are calculated from saved runs in the selected time range. An empty range shows zero runs and unavailable averages; prototype run samples are not shown.
 - **Run uploads collect token counts, not dollar costs.** The monthly USD spend card therefore says it is not recorded; `$5,000` is the reference budget, not a calculated spend total.
 - **The suggested prompt** combines the original prompt with the user's feedback on what to preserve and change. It is assembled locally; no AI model is called.
+- **MOV playback depends on browser codec support.** The dashboard accepts and stores QuickTime files, but some MOV codecs may not preview in a browser.
 - **Sign-in tokens are held in memory.** After a page reload, sign in again.
 
 ## Files

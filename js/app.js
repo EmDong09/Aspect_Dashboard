@@ -562,6 +562,11 @@
     return sections.join('\n\n');
   }
   function uploadVideoName(u) { return u.video ? u.video.name : 'test_run.mp4'; }
+  function videoExtension(file) {
+    const name = String(file && file.name || '').toLowerCase();
+    return name.endsWith('.mov') ? 'mov' : name.endsWith('.mp4') ? 'mp4' : null;
+  }
+  function videoContentType(file) { return videoExtension(file) === 'mov' ? 'video/quicktime' : 'video/mp4'; }
   // Count of runs for this exact skill set and level, including the one being uploaded.
   function runsAtLevel(u) {
     if (!u.skills.length) return '—';
@@ -582,7 +587,7 @@
   function validateUpload(u) {
     const errors = {};
     if (!u.skills.length) errors.skills = 'Pick at least one skill this run tests.';
-    if (!u.video) errors.video = 'Choose the MP4 output for this test run.';
+    if (!u.video) errors.video = 'Choose an MP4 or MOV output for this test run.';
     const f = fidelityValue(u);
     if (isNaN(f)) errors.fidelity = 'Enter the fidelity score from local testing.';
     else if (f < 0 || f > 100) errors.fidelity = 'Fidelity is a percentage from 0 to 100.';
@@ -664,7 +669,7 @@
           <button type="button" class="btn btn-secondary btn-sm" data-action="up-browse">Replace</button>
           <button type="button" class="close-btn" data-action="up-remove-video" aria-label="Remove video">${ic('x', 16)}</button>
         </div>`
-      : `<div class="dropzone" role="button" tabindex="0" data-action="up-browse" id="dropzone" aria-label="Upload test run video, MP4 only"><span class="dz-icon">${ic('upload', 20)}</span><span class="dz-title">Drag &amp; drop your test run video</span><span class="dz-sub">or <b>click to browse</b> · MP4 only</span></div>`;
+      : `<div class="dropzone" role="button" tabindex="0" data-action="up-browse" id="dropzone" aria-label="Upload test run video, MP4 or MOV"><span class="dz-icon">${ic('upload', 20)}</span><span class="dz-title">Drag &amp; drop your test run video</span><span class="dz-sub">or <b>click to browse</b> · MP4 or MOV</span></div>`;
     return uploadHeader('Upload test run') + `<form class="upload-body" id="upload-form" novalidate>
       <div class="col" style="gap:24px">
         <section class="card form-card" aria-labelledby="rd-title">
@@ -1288,13 +1293,14 @@
     const u = state.upload;
     if (u.saving) return;
     if (!u.video || !u.video.file) {
-      toast('Choose the MP4 for this test run.');
+      toast('Choose an MP4 or MOV for this test run.');
       return;
     }
     const v = nextVersion(u);
     const runId = crypto.randomUUID();
-    const storageKey = `${state.authUser.id}/${runId}/output.mp4`;
+    const storageKey = `${state.authUser.id}/${runId}/output.${videoExtension(u.video.file)}`;
     let skillIds = [];
+    const createdSkillIds = [];
     const matchingRuns = activeRuns().filter(r => r.level === u.level && sameSkillSet(r.skills, u.skills));
     const target = matchingRuns.find(r => r.best) || matchingRuns[0] || null;
     u.saving = true;
@@ -1310,6 +1316,7 @@
         if (state.skills.some(skill => skill.name === name)) continue;
         const desc = (u.newSkillDescs[name] || '').trim();
         const skill = { id: crypto.randomUUID(), name, skillType: 'Technique', desc, status: 'draft', tests: '0', levels: [], best: '—', cost: '—', last: '—' };
+        createdSkillIds.push(skill.id);
         await window.ASPECT_SUPABASE.request('rest/v1/skills', {
           method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
           body: JSON.stringify({ id: skill.id, slug: skillKey(name), name, description: desc || null, skill_type: skill.skillType, owner: state.authUser.email || null, status: skill.status })
@@ -1328,7 +1335,7 @@
           version: v,
           original_prompt: u.prompt.trim(),
           video_storage_key: storageKey,
-          video_content_type: 'video/mp4',
+          video_content_type: videoContentType(u.video.file),
           duration_seconds: u.video.duration,
           token_count: Number.isNaN(toNumber(u.tokens)) ? null : toNumber(u.tokens),
           complete: u.complete === 'Pass',
@@ -1366,8 +1373,26 @@
       }
       render(); window.scrollTo(0, 0);
     } catch (error) {
+      let runCleanupSucceeded = !runCreated;
       if (runCreated) {
-        await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(runId)}`, { method: 'DELETE' }).catch(() => {});
+        try {
+          await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(runId)}`, { method: 'DELETE' });
+          runCleanupSucceeded = true;
+        } catch { /* Keep any newly created skill if its run could not be removed. */ }
+      }
+      if (runCleanupSucceeded) {
+        for (const skillId of createdSkillIds) {
+          try {
+            const links = await window.ASPECT_SUPABASE.request(`rest/v1/run_skills?select=run_id&skill_id=eq.${encodeURIComponent(skillId)}`);
+            if (Array.isArray(links) && links.length) continue;
+            const deletedAt = new Date().toISOString();
+            await window.ASPECT_SUPABASE.request(`rest/v1/skills?id=eq.${encodeURIComponent(skillId)}`, {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+              body: JSON.stringify({ deleted_at: deletedAt, updated_at: deletedAt })
+            });
+            state.skills = state.skills.filter(skill => skill.id !== skillId);
+          } catch { /* Leave the draft skill in place if safe cleanup is unavailable. */ }
+        }
       }
       if (fileUploaded) await window.ASPECT_SUPABASE.deleteVideo(storageKey).catch(() => {});
       u.saving = false;
@@ -1750,7 +1775,11 @@
   function releaseVideo(u) { if (u && u.video && u.video.url) URL.revokeObjectURL(u.video.url); }
   function setVideo(file) {
     if (!file) return;
-    if (!/\.mp4$/i.test(file.name) || (file.type && file.type !== 'video/mp4')) { toast('Upload an MP4 file.'); return; }
+    const extension = videoExtension(file);
+    const mimeType = String(file.type || '').toLowerCase();
+    const validType = !mimeType || (extension === 'mp4' && mimeType === 'video/mp4') ||
+      (extension === 'mov' && ['video/quicktime', 'video/x-quicktime'].includes(mimeType));
+    if (!extension || !validType) { toast('Upload an MP4 or MOV file.'); return; }
     releaseVideo(state.upload);
     const video = { name: file.name, size: file.size, file, thumb: null, duration: null, loading: true, url: URL.createObjectURL(file) };
     state.upload.video = video; render();
