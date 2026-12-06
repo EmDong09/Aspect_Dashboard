@@ -903,6 +903,8 @@
 
   let lastFocusBeforeModal = null;
 
+  const readyStills = new Map(); // video URL -> thumbnail <video> already showing its mid frame
+
   function render() {
     if (state.authUser) refreshSkillStats();
     const view = $('#view');
@@ -935,6 +937,14 @@
     const focusId = active && active.id;
     const sel = active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
     view.innerHTML = VIEWS[page]();
+    // Reuse archive thumbnails that already show their mid-video frame, so filtering or
+    // coming back to the page doesn't reload every video (which made the grid flicker).
+    if (readyStills.size) view.querySelectorAll('video.vcard-still').forEach(v => {
+      const kept = readyStills.get(v.getAttribute('src'));
+      if (!kept || kept === v) return;
+      v.replaceWith(kept);
+      v.removeAttribute('src'); v.load(); // stop the unused copy from downloading
+    });
     if (focusId) {
       const el = document.getElementById(focusId);
       if (el && el !== document.activeElement && view.contains(el)) {
@@ -1455,7 +1465,7 @@
           fn: () => {
             state.confirm = null;
             window.ASPECT_SUPABASE.signOut().finally(() => {
-              state.authUser = null; state.runs = []; state.skills = []; state.authError = ''; render();
+              state.authUser = null; state.runs = []; state.skills = []; readyStills.clear(); state.authError = ''; render();
             });
           }
         };
@@ -1658,7 +1668,9 @@
     if (Number.isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration / 2;
   }, true);
   document.addEventListener('seeked', e => {
-    if (e.target instanceof HTMLVideoElement && e.target.classList.contains('vcard-still')) e.target.classList.add('is-ready');
+    if (!(e.target instanceof HTMLVideoElement) || !e.target.classList.contains('vcard-still')) return;
+    e.target.classList.add('is-ready');
+    readyStills.set(e.target.getAttribute('src'), e.target);
   }, true);
 
   document.addEventListener('input', e => {
@@ -1879,7 +1891,7 @@
   const checkIdle = () => {
     if (!state.authUser || !window.ASPECT_SUPABASE.idleExpired()) return;
     window.ASPECT_SUPABASE.signOut().catch(() => {}).finally(() => {
-      state.authUser = null; state.runs = []; state.skills = []; state.confirm = null; state.authError = IDLE_MESSAGE; render();
+      state.authUser = null; state.runs = []; state.skills = []; readyStills.clear(); state.confirm = null; state.authError = IDLE_MESSAGE; render();
     });
   };
   setInterval(checkIdle, 60 * 1000);
