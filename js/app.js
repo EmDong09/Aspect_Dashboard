@@ -60,8 +60,8 @@
     const now = new Date();
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     if (range === 'Week') start.setDate(start.getDate() - 6); // last 7 days (today and the 6 before), not the calendar week
-    else if (range === 'Month') start.setDate(1);
-    else if (range === 'Year') { start.setMonth(0, 1); }
+    else if (range === 'Month') start.setDate(start.getDate() - 29); // last 30 days
+    else if (range === 'Year') start.setDate(start.getDate() - 364); // last 365 days
     return runs.filter(run => ts(run) >= start.getTime() && ts(run) <= now.getTime());
   }
   function todayIso() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }

@@ -40,7 +40,7 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 
 | Route | Figma frame | What works |
 | --- | --- | --- |
-| `#/overview` | 01 · Overview | Day/Week/Month/Year/All toggle (Week is the last 7 days; Day, Month and Year are calendar periods), live run-count, average-token and completion metrics, and up to 10 recent runs in the selected range (each shows its skill name). Each row opens the run detail. |
+| `#/overview` | 01 · Overview | Day/Week/Month/Year/All toggle (Day is today; Week, Month and Year are the last 7, 30 and 365 days), live run-count, average-token and completion metrics, and up to 10 recent runs in the selected range (each shows its skill name). Each row opens the run detail. |
 | `#/runs` | 01b · All runs | Search, Skill/Level/Quality/Date filters, sort, pagination, Export CSV of the filtered rows. |
 | `#/runs/:id` | 01c · Run detail | Run modal with private video playback, skills, level, token cost, prompt, benchmark results, feedback, **Edit** and "Open in archive". |
 | `#/upload` | 02, 02b, 03, 04b, 05, 05b | Four steps. **Enter run**: run details (skills with add-new, level, token cost, prompt, drag-and-drop video) and benchmark results from local testing (Complete, Editable, Fidelity %, Quality / 5). **Review & upload**: run info and results as cards; Upload run saves the run. **Quality check**: compare against the current best for that skill and level. **Feedback**: what you liked and what to change, plus an optional suggested prompt you can edit and copy. |
