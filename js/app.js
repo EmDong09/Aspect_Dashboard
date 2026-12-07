@@ -59,7 +59,7 @@
     if (range === 'All') return runs;
     const now = new Date();
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    if (range === 'Week') start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    if (range === 'Week') start.setDate(start.getDate() - 6); // last 7 days (today and the 6 before), not the calendar week
     else if (range === 'Month') start.setDate(1);
     else if (range === 'Year') { start.setMonth(0, 1); }
     return runs.filter(run => ts(run) >= start.getTime() && ts(run) <= now.getTime());
