@@ -316,7 +316,7 @@
           <a class="link-btn" href="#/runs">View all runs ${ic('arrow', 14)}</a></div>
         <div class="table-scroll"><table class="table table-runs">
           <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
-          <tbody>${recent.length ? recent.map(r => `<tr class="clickable" data-action="open-run" data-id="${r.id}">${runRowCells(r).replace('<b>', `<b><a class="row-link-inline" href="#/overview/${r.id}">`).replace('</b>', '</a></b>')}</tr>`).join('') : '<tr><td colspan="9" class="muted">No test runs in this time range yet.</td></tr>'}</tbody>
+          <tbody>${recent.length ? recent.map(r => `<tr>${runRowCells(r)}</tr>`).join('') : '<tr><td colspan="9" class="muted">No test runs in this time range yet.</td></tr>'}</tbody>
         </table></div>
       </section>`;
   }
@@ -1276,6 +1276,8 @@
   function parseRoute() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
     const page = VIEWS[parts[0]] ? parts[0] : 'overview';
+    // The Overview table is read-only; an old #/overview/<id> link opens the run in All runs.
+    if (page === 'overview' && parts[1]) { history.replaceState(null, '', '#/runs/' + parts[1]); return { page: 'runs', id: parts[1] }; }
     return { page, id: parts[1] || null };
   }
   let lastHash = null;
@@ -1619,7 +1621,7 @@
     releaseVideo(u);
     state.upload = freshUpload();
     go('#/overview');
-    if (run) toast(saveFeedback ? 'Run saved' : 'Run uploaded without feedback', { label: 'View', fn: () => go('#/overview/' + run.id) });
+    if (run) toast(saveFeedback ? 'Run saved' : 'Run uploaded without feedback', { label: 'View', fn: () => go('#/runs/' + run.id) });
   }
 
   function handleAction(el, e) {
