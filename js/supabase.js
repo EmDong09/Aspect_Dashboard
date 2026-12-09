@@ -171,6 +171,23 @@
     return new URL(result.signedURL.replace(/^\//, ''), `${cfg.url}/storage/v1/`).toString();
   }
 
+  // Many signed links in one request (Supabase's bulk sign). Returns { path: url }; a path
+  // that couldn't be signed is left out, so the caller can fall back to signedVideoUrl.
+  async function signedVideoUrls(paths, expiresIn = 3600) {
+    if (!paths.length) return {};
+    const result = await request('storage/v1/object/sign/benchmark-videos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expiresIn, paths })
+    });
+    const cfg = await config();
+    const out = {};
+    (Array.isArray(result) ? result : []).forEach(d => {
+      if (d && !d.error && d.path && typeof d.signedURL === 'string') out[d.path] = new URL(d.signedURL.replace(/^\//, ''), `${cfg.url}/storage/v1/`).toString();
+    });
+    return out;
+  }
+
   async function deleteVideo(path) {
     return request('storage/v1/object/benchmark-videos', {
       method: 'DELETE',
@@ -189,6 +206,7 @@
     currentUser,
     uploadVideo,
     signedVideoUrl,
+    signedVideoUrls,
     deleteVideo
   };
 })();

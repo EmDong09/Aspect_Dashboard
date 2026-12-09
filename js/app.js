@@ -415,9 +415,69 @@
   // Always shown on the right of the filter row; disabled until a filter or search is set.
   const clearFiltersBtn = (scope, v) => `<button type="button" class="link-btn clear-filters" data-action="clear-filters" data-scope="${scope}" ${filtersActive(v) ? '' : 'disabled'}>${ic('x', 14)} Clear filters</button>`;
 
-  // Archive thumbnails: a still from 3 seconds in (seeked once the length is known), so the
-  // card shows what the run is about rather than a blank first frame.
-  const midThumb = r => r.videoUrl ? `<video class="vcard-still" src="${esc(r.videoUrl)}" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video>` : '';
+  // Archive thumbnails: a still from 3 seconds in, so the card shows what the run is about
+  // rather than a blank first frame. A frame this browser saved before shows straight away;
+  // otherwise the video loads (once the card is near the screen) and seeks to 3 seconds.
+  const midThumb = r => {
+    const saved = r.storageKey && thumbUrls.get(r.storageKey);
+    if (saved) return `<img class="vcard-still is-ready" src="${saved}" alt="" aria-hidden="true">`;
+    return r.videoUrl ? `<video class="vcard-still" data-src="${esc(r.videoUrl)}" data-thumb-key="${esc(r.storageKey || '')}" crossorigin="anonymous" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video>` : '';
+  };
+
+  /* ------------------------------------------------- saved thumbnails (this browser only) */
+  // The 3-second frame of each run, kept as a small JPEG in IndexedDB under the video's storage
+  // key, so later visits don't need to load any video for the archive grid.
+  const THUMB_TAG = '3s|';
+  const thumbUrls = new Map(); // storage key -> object URL of the saved frame
+  let thumbDbPromise = null;
+  function thumbDb() {
+    if (!thumbDbPromise) thumbDbPromise = new Promise(resolve => {
+      try {
+        const req = indexedDB.open('aspect-thumbs', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('thumbs');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = req.onblocked = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+    return thumbDbPromise;
+  }
+  async function loadThumbCache(keys) {
+    const db = await thumbDb(); if (!db) return;
+    const want = new Set(keys.filter(k => !thumbUrls.has(k)).map(k => THUMB_TAG + k));
+    if (!want.size) return;
+    await new Promise(resolve => {
+      try {
+        const cur = db.transaction('thumbs').objectStore('thumbs').openCursor();
+        cur.onsuccess = () => {
+          const c = cur.result; if (!c) return resolve();
+          if (want.has(c.key) && c.value instanceof Blob) thumbUrls.set(c.key.slice(THUMB_TAG.length), URL.createObjectURL(c.value));
+          c.continue();
+        };
+        cur.onerror = () => resolve();
+      } catch (e) { resolve(); }
+    });
+  }
+  function saveThumb(v) {
+    const key = v.dataset.thumbKey;
+    if (!key || thumbUrls.has(key) || !v.videoWidth) return;
+    try {
+      const w = Math.min(640, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(v, 0, 0, w, h);
+      c.toBlob(async blob => {
+        if (!blob) return;
+        thumbUrls.set(key, URL.createObjectURL(blob));
+        const db = await thumbDb();
+        if (db) try { db.transaction('thumbs', 'readwrite').objectStore('thumbs').put(blob, THUMB_TAG + key); } catch (e) { /* storage full or blocked: just not saved */ }
+      }, 'image/jpeg', 0.82);
+    } catch (e) { /* the video's pixels can't be read; the live still keeps working */ }
+  }
+  // Start loading a card's video only when it's on or near the screen, top cards first.
+  const stillObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => entries.forEach(e => {
+    if (!e.isIntersecting) return;
+    stillObserver.unobserve(e.target);
+    e.target.src = e.target.dataset.src;
+  }), { rootMargin: '300px 0px' }) : null;
 
   function archiveCard(r) {
     return `<article class="vcard has-hover">
@@ -1008,7 +1068,7 @@
 
   let lastFocusBeforeModal = null;
 
-  const readyStills = new Map(); // video URL -> thumbnail <video> already showing its mid frame
+  const readyStills = new Map(); // video URL -> thumbnail <video> already showing its 3-second frame
 
   function render() {
     if (state.authUser) refreshSkillStats();
@@ -1044,11 +1104,10 @@
     view.innerHTML = VIEWS[page]();
     // Reuse archive thumbnails that already show their 3-second frame, so filtering or
     // coming back to the page doesn't reload every video (which made the grid flicker).
-    if (readyStills.size) view.querySelectorAll('video.vcard-still').forEach(v => {
-      const kept = readyStills.get(v.getAttribute('src'));
-      if (!kept || kept === v) return;
-      v.replaceWith(kept);
-      v.removeAttribute('src'); v.load(); // stop the unused copy from downloading
+    view.querySelectorAll('video.vcard-still[data-src]').forEach(v => {
+      const kept = readyStills.get(v.dataset.src);
+      if (kept && kept !== v) { v.replaceWith(kept); return; }
+      if (stillObserver) stillObserver.observe(v); else v.src = v.dataset.src;
     });
     if (focusId) {
       const el = document.getElementById(focusId);
@@ -1151,8 +1210,13 @@
       };
     });
     recountRunsAtLevel(runs);
+    // One request signs every video link (any it misses are signed one by one), while the
+    // thumbnails this browser saved before load alongside.
+    const keys = [...new Set(runs.map(r => r.storageKey).filter(Boolean))];
+    const [signed] = await Promise.all([api.signedVideoUrls(keys).catch(() => ({})), loadThumbCache(keys)]);
     await Promise.all(runs.map(async run => {
       if (!run.storageKey) return;
+      if (signed[run.storageKey]) { run.videoUrl = signed[run.storageKey]; return; }
       try { run.videoUrl = await api.signedVideoUrl(run.storageKey); } catch { run.videoUrl = null; }
     }));
     state.skills = skillRows.map(skill => ({
@@ -1858,7 +1922,14 @@
   document.addEventListener('seeked', e => {
     if (!(e.target instanceof HTMLVideoElement) || !e.target.classList.contains('vcard-still')) return;
     e.target.classList.add('is-ready');
-    readyStills.set(e.target.getAttribute('src'), e.target);
+    readyStills.set(e.target.dataset.src, e.target);
+    saveThumb(e.target);
+  }, true);
+  // If storage won't share the video for saving (no CORS), load it the plain way instead.
+  document.addEventListener('error', e => {
+    const v = e.target;
+    if (!(v instanceof HTMLVideoElement) || !v.classList.contains('vcard-still') || !v.hasAttribute('crossorigin')) return;
+    v.removeAttribute('crossorigin'); v.src = v.dataset.src;
   }, true);
 
   document.addEventListener('input', e => {
