@@ -28,7 +28,7 @@
     overview: { range: 'Week' },
     runsView: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1 },
     archive: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: PAGE_SIZE },
-    deleted: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest' },
+    deleted: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: PAGE_SIZE },
     skillsEdit: null,
     skillsView: { q: '' },
     upload: freshUpload(),
@@ -504,21 +504,26 @@
     const start = (v.page - 1) * per;
     const items = list.slice(start, start + per);
     return `<header class="page-header"><h1 class="page-title">Video archive</h1><span class="spacer"></span>
-        <div class="header-actions">
-          <a class="ghost-btn" href="#/deleted">${ic('trash', 16)} View recently deleted</a>
-          <label class="search">${ic('search', 16)}<input id="archive-q" data-bind="archive.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search videos by name" autocomplete="off"></label>
-        </div></header>
+        <a class="ghost-btn" href="#/deleted">${ic('trash', 16)} View recently deleted</a>
+      </header>
       <div class="filters">
+        <label class="search lg">${ic('search', 16)}<input id="archive-q" data-bind="archive.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search videos by name" autocomplete="off"></label>
         ${runFilterMenus('archive', 'archive')}
         <span class="spacer"></span>
         ${clearFiltersBtn('archive', v)}
       </div>
       ${items.length ? `<section class="video-grid" aria-label="Videos">${items.map(archiveCard).join('')}</section>`
         : `<div class="empty"><b>${v.q.trim() ? `No videos named “${esc(v.q.trim())}”` : 'No videos match these filters'}</b>${v.q.trim() ? 'Check the spelling, or search part of the file name.' : 'Try another skill or level, or clear the filters.'}</div>`}
-      <div class="table-footer" style="border:0;padding:0">
-        <span class="count">Showing ${list.length ? start + 1 : 0}–${start + items.length} of ${list.length} videos</span><span class="spacer"></span>
-        <label class="per-page" for="archive-per-page">Per page <input class="per-page-input" id="archive-per-page" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" value="${v.perPage}" role="spinbutton" aria-valuemin="1" aria-valuemax="${MAX_PER_PAGE}" aria-valuenow="${v.perPage}" aria-label="Videos per page" title="Type 1–${MAX_PER_PAGE}, or use the arrow keys"></label>
-        ${pagination('archive', v.page, pages)}
+      ${videoGridFooter('archive', list.length, start, items.length, pages)}`;
+  }
+
+  // Under the Video archive and Recently deleted grids: count, Per page and page buttons.
+  function videoGridFooter(scope, total, start, shown, pages) {
+    const v = state[scope];
+    return `<div class="table-footer" style="border:0;padding:0">
+        <span class="count">Showing ${total ? start + 1 : 0}–${start + shown} of ${total} videos</span><span class="spacer"></span>
+        <label class="per-page" for="${scope}-per-page">Per page <input class="per-page-input" id="${scope}-per-page" data-scope="${scope}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" value="${v.perPage}" role="spinbutton" aria-valuemin="1" aria-valuemax="${MAX_PER_PAGE}" aria-valuenow="${v.perPage}" aria-label="Videos per page" title="Type 1–${MAX_PER_PAGE}, or use the arrow keys"></label>
+        ${pagination(scope, v.page, pages)}
       </div>`;
   }
 
@@ -526,21 +531,24 @@
     const v = state.deleted;
     const list = archiveFiltered('deleted');
     const total = deletedRuns().length;
+    const per = v.perPage;
+    const pages = Math.max(1, Math.ceil(list.length / per));
+    if (v.page > pages) v.page = pages;
+    const start = (v.page - 1) * per;
+    const items = list.slice(start, start + per);
     return `<header class="page-header">
         <div class="title-stack"><a class="back-link" href="#/archive">${ic('arrowL', 14)} Back</a><h1 class="page-title">Recently deleted</h1></div>
         <span class="spacer"></span>
-        <div class="header-actions">
-          <label class="search">${ic('search', 16)}<input id="deleted-q" data-bind="deleted.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search deleted videos by name" autocomplete="off"></label>
-          <button type="button" class="btn btn-danger-outline" data-action="delete-all" ${total ? '' : 'disabled'}>${ic('trash', 16)} Delete all</button>
-        </div></header>
+        <button type="button" class="btn btn-danger-outline" data-action="delete-all" ${total ? '' : 'disabled'}>${ic('trash', 16)} Delete all</button>
+      </header>
       <div class="filters">
+        <label class="search lg">${ic('search', 16)}<input id="deleted-q" data-bind="deleted.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search deleted videos by name" autocomplete="off"></label>
         ${runFilterMenus('deleted', 'deleted')}
         <span class="spacer"></span>
         ${clearFiltersBtn('deleted', v)}
       </div>
       <div class="alert" role="note">${ic('info', 16)} Deleted videos stay here for 30 days, then they're removed permanently. Restore a video to move it back to the archive with its benchmark results.</div>
-      <p class="muted">${list.length === total ? total : list.length + ' of ' + total} deleted video${total === 1 ? '' : 's'}</p>
-      ${list.length ? `<section class="video-grid" aria-label="Deleted videos">${list.map(r => `<article class="vcard is-deleted">
+      ${items.length ? `<section class="video-grid" aria-label="Deleted videos">${items.map(r => `<article class="vcard is-deleted">
           <div class="vcard-thumb">${midThumb(r)}<span class="tl">${levelTag(r.level)}</span><span class="duration">${r.duration}</span></div>
           <div class="vcard-body">
             <div class="vcard-title-row"><h3 class="vcard-title">${esc(r.file)}</h3><span class="days-left ${r.daysLeft <= 3 ? 'urgent' : ''}">${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'} left</span></div>
@@ -550,16 +558,10 @@
               <button type="button" class="link-danger" data-action="delete-forever" data-id="${r.id}">Delete forever</button>
             </div>
           </div></article>`).join('')}</section>`
-        : `<div class="empty"><b>${total ? 'No deleted videos match these filters' : 'Nothing here'}</b>${total ? 'Try another skill or level.' : 'Videos you delete from the archive will appear here for 30 days.'}</div>`}`;
+        : `<div class="empty"><b>${total ? 'No deleted videos match these filters' : 'Nothing here'}</b>${total ? 'Try another skill or level.' : 'Videos you delete from the archive will appear here for 30 days.'}</div>`}
+      ${videoGridFooter('deleted', list.length, start, items.length, pages)}`;
   }
 
-  // Footer count: "5 skills", or "Showing 2 of 5 skills" while a search is on.
-  function skillCount(sq) {
-    const total = state.skills.length, noun = n => n === 1 ? 'skill' : 'skills';
-    if (!sq) return `${total} ${noun(total)}`;
-    const shown = state.skills.filter(s => s.name.toLowerCase().includes(sq) || (s.desc || '').toLowerCase().includes(sq)).length;
-    return `Showing ${shown} of ${total} ${noun(total)}`;
-  }
   function viewSkills() {
     const editing = !!state.skillsEdit;
     const head = editing
@@ -599,18 +601,17 @@
       }).join('') || (sq ? noMatch(head.length + 1) : '');
     }
     return `<header class="page-header"><h1 class="page-title">Evaluating skills</h1></header>
-      ${editing ? `<div class="alert" role="note">${ic('info', 16)} Removing a skill moves every test run tagged only with that skill to Recently deleted. Runs that also include other skills stay in the archive.</div>` : ''}
       <div class="filters">
         <label class="search lg">${ic('search', 16)}<input id="skills-q" data-bind="skillsView.q" data-live value="${esc(state.skillsView.q)}" placeholder="Search skills" aria-label="Search skills by name or description" autocomplete="off"></label>
         ${editing
           ? `<button type="button" class="btn btn-secondary" data-action="cancel-edit" ${state.skillsSaving ? 'disabled' : ''}>Cancel</button><button type="button" class="btn btn-primary" data-action="save-skills" ${state.skillsSaving ? 'disabled' : ''}>${state.skillsSaving ? 'Saving…' : 'Save changes'}</button>`
           : `<button type="button" class="btn btn-secondary" data-action="edit-skills">${ic('pencil', 14)}<span class="btn-label">Edit skills</span></button>`}
       </div>
+      ${editing ? `<div class="alert" role="note">${ic('info', 16)} Removing a skill moves every test run tagged only with that skill to Recently deleted. Runs that also include other skills stay in the archive.</div>` : ''}
       <section class="card table-card" aria-label="Skills">
         <div class="table-scroll"><table class="table skills-table ${editing ? '' : 'with-desc'}">
           <thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join('')}${editing ? '<th><span class="visually-hidden">Remove</span></th>' : ''}</tr></thead>
           <tbody>${editing ? `<tr class="add-skill-row"><td colspan="${head.length + 1}"><button type="button" class="link-btn" data-action="add-skill" ${state.skillsSaving ? 'disabled' : ''}>${ic('plus', 14)} Add skill</button></td></tr>` : ''}${body}</tbody></table></div>
-        <div class="table-footer"><span class="count">${skillCount(sq)}</span></div>
       </section>`;
   }
 
@@ -1081,6 +1082,7 @@
 
   const readyStills = new Map(); // video URL -> thumbnail <video> already showing its 3-second frame
 
+  let redrawing = false; // true while render() swaps the page content
   function render() {
     if (state.authUser) refreshSkillStats();
     const view = $('#view');
@@ -1112,7 +1114,10 @@
     const active = document.activeElement;
     const focusId = active && active.id;
     const sel = active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
-    view.innerHTML = VIEWS[page]();
+    // Replacing the view removes the focused field, which fires its focusout; that
+    // isn't the person leaving the field, so the Per page check below skips it.
+    redrawing = true;
+    try { view.innerHTML = VIEWS[page](); } finally { redrawing = false; }
     // Reuse archive thumbnails that already show their 3-second frame, so filtering or
     // coming back to the page doesn't reload every video (which made the grid flicker).
     view.querySelectorAll('video.vcard-still[data-src]').forEach(v => {
@@ -1942,12 +1947,12 @@
 
   document.addEventListener('input', e => {
     const el = e.target;
-    if (el.id === 'archive-per-page') {
+    if (el.classList.contains('per-page-input')) {
       const digits = el.value.replace(/\D/g, '');
       if (digits !== el.value) el.value = digits;
-      const n = Number(digits);
-      if (Number.isInteger(n) && n >= 1 && n <= MAX_PER_PAGE && n !== state.archive.perPage) {
-        state.archive.perPage = n; state.archive.page = 1; render();
+      const n = Number(digits), pv = state[el.dataset.scope];
+      if (Number.isInteger(n) && n >= 1 && n <= MAX_PER_PAGE && n !== pv.perPage) {
+        pv.perPage = n; pv.page = 1; render();
       }
       return;
     }
@@ -2029,19 +2034,20 @@
 
   // Per page: snap back to a valid value when the field loses focus.
   document.addEventListener('focusout', e => {
-    if (e.target.id !== 'archive-per-page') return;
+    if (!e.target.classList || !e.target.classList.contains('per-page-input')) return;
+    if (redrawing) return;
     const n = Math.round(Number(e.target.value));
-    const v = state.archive;
+    const v = state[e.target.dataset.scope];
     const clamped = Number.isFinite(n) && e.target.value !== '' ? Math.min(MAX_PER_PAGE, Math.max(1, n)) : v.perPage;
     if (clamped !== v.perPage) { v.perPage = clamped; v.page = 1; render(); }
     else e.target.value = v.perPage;
   });
   document.addEventListener('keydown', e => {
-    if (e.target.id !== 'archive-per-page') return;
+    if (!e.target.classList || !e.target.classList.contains('per-page-input')) return;
     if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
-      const v = state.archive;
+      const v = state[e.target.dataset.scope];
       const n = Math.min(MAX_PER_PAGE, Math.max(1, v.perPage + (e.key === 'ArrowUp' ? 1 : -1)));
       if (n !== v.perPage) { v.perPage = n; v.page = 1; render(); }
     }
