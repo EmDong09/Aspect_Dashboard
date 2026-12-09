@@ -553,6 +553,13 @@
         : `<div class="empty"><b>${total ? 'No deleted videos match these filters' : 'Nothing here'}</b>${total ? 'Try another skill or level.' : 'Videos you delete from the archive will appear here for 30 days.'}</div>`}`;
   }
 
+  // Footer count: "5 skills", or "Showing 2 of 5 skills" while a search is on.
+  function skillCount(sq) {
+    const total = state.skills.length, noun = n => n === 1 ? 'skill' : 'skills';
+    if (!sq) return `${total} ${noun(total)}`;
+    const shown = state.skills.filter(s => s.name.toLowerCase().includes(sq) || (s.desc || '').toLowerCase().includes(sq)).length;
+    return `Showing ${shown} of ${total} ${noun(total)}`;
+  }
   function viewSkills() {
     const editing = !!state.skillsEdit;
     const head = editing
@@ -593,19 +600,17 @@
     }
     return `<header class="page-header"><h1 class="page-title">Evaluating skills</h1></header>
       ${editing ? `<div class="alert" role="note">${ic('info', 16)} Removing a skill moves every test run tagged only with that skill to Recently deleted. Runs that also include other skills stay in the archive.</div>` : ''}
-      <section class="card table-card" aria-labelledby="all-skills">
-        <div class="table-card-header" style="padding:16px 20px">
-          <div><h2 class="card-title display-title" id="all-skills">All skills</h2>
-            <p class="card-sub">${state.skills.length} ${state.skills.length === 1 ? 'skill' : 'skills'} documented</p></div>
-          <span class="spacer"></span>
-          <label class="search skills-search">${ic('search', 16)}<input id="skills-q" data-bind="skillsView.q" data-live value="${esc(state.skillsView.q)}" placeholder="Search skills" aria-label="Search skills by name or description" autocomplete="off"></label>
-          ${editing
-            ? `<button type="button" class="btn btn-secondary" data-action="cancel-edit" ${state.skillsSaving ? 'disabled' : ''}>Cancel</button><button type="button" class="btn btn-primary" data-action="save-skills" ${state.skillsSaving ? 'disabled' : ''}>${state.skillsSaving ? 'Saving…' : 'Save changes'}</button>`
-            : `<button type="button" class="btn btn-secondary btn-sm" data-action="edit-skills">${ic('pencil', 14)}<span class="btn-label">Edit skills</span></button>`}
-        </div>
+      <div class="filters">
+        <label class="search lg">${ic('search', 16)}<input id="skills-q" data-bind="skillsView.q" data-live value="${esc(state.skillsView.q)}" placeholder="Search skills" aria-label="Search skills by name or description" autocomplete="off"></label>
+        ${editing
+          ? `<button type="button" class="btn btn-secondary" data-action="cancel-edit" ${state.skillsSaving ? 'disabled' : ''}>Cancel</button><button type="button" class="btn btn-primary" data-action="save-skills" ${state.skillsSaving ? 'disabled' : ''}>${state.skillsSaving ? 'Saving…' : 'Save changes'}</button>`
+          : `<button type="button" class="btn btn-secondary" data-action="edit-skills">${ic('pencil', 14)}<span class="btn-label">Edit skills</span></button>`}
+      </div>
+      <section class="card table-card" aria-label="Skills">
         <div class="table-scroll"><table class="table skills-table ${editing ? '' : 'with-desc'}">
           <thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join('')}${editing ? '<th><span class="visually-hidden">Remove</span></th>' : ''}</tr></thead>
           <tbody>${editing ? `<tr class="add-skill-row"><td colspan="${head.length + 1}"><button type="button" class="link-btn" data-action="add-skill" ${state.skillsSaving ? 'disabled' : ''}>${ic('plus', 14)} Add skill</button></td></tr>` : ''}${body}</tbody></table></div>
+        <div class="table-footer"><span class="count">${skillCount(sq)}</span></div>
       </section>`;
   }
 

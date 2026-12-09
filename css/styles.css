@@ -637,7 +637,6 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 .skills-table tr.is-removed .struck { text-decoration: line-through; font-weight: 600; padding-left: 10px; }
 .icon-btn { display: inline-flex; padding: 6px; border-radius: 8px; color: var(--accent-red); }
 .icon-btn:hover { background: var(--accent-red-soft); }
-.skills-search { width: 260px; }
 .skills-table .empty-row { height: 72px; text-align: center; color: var(--text-muted); white-space: normal; }
 .skills-table .add-skill-row td { height: auto; padding-top: 14px; padding-bottom: 14px; } /* Edit skills: first row, under the headers */
 
@@ -791,7 +790,6 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
   .field-row, .bench-cards, .compare-grid { grid-template-columns: 1fr; }
   .search { width: 100%; }
   .table-card-header { flex-wrap: wrap; }
-  .skills-search { order: 3; width: 100%; }
   .header-actions { flex-wrap: wrap; width: 100%; }
   .table-footer { flex-wrap: wrap; }
   .per-page { margin-right: 0; }
