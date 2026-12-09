@@ -114,7 +114,8 @@
   };
   const completeIcon = v => iconPill(v, 'Complete');
   // Small ⓘ after a field label; hovering or focusing it shows what the field is for.
-  const infoTip = (id, label, text) => `<span class="tip-wrap info-tip"><button type="button" class="info-btn" aria-label="About ${label}" aria-describedby="${id}">${ic('info', 18)}</button><span class="tooltip" role="tooltip" id="${id}"><span>${text}</span></span></span>`;
+  // text is trusted markup (one or more <span> lines); wide gives multi-line tips more room.
+  const infoTip = (id, label, text, wide) => `<span class="tip-wrap info-tip"><button type="button" class="info-btn" aria-label="About ${label}" aria-describedby="${id}">${ic('info', 18)}</button><span class="tooltip${wide ? ' tooltip-wide' : ''}" role="tooltip" id="${id}">${text.startsWith('<') ? text : `<span>${text}</span>`}</span></span>`;
 
   function skillTagWithTip(name, uid) {
     const desc = skillDesc(name);
@@ -700,7 +701,7 @@
               <input class="input" id="up-new-desc-${i}" data-new-skill-desc="${esc(n)}" value="${esc(u.newSkillDescs[n] || '')}" maxlength="160" placeholder="What this skill does, in one line" autocomplete="off" aria-describedby="up-new-desc-hint-${i}"></div>`).join('')}</div>` : ''}
           </div>
           <div class="field-row">
-            <div class="field"><span class="field-label" id="lvl-label">Level</span>${segmented('Level', 'lvl-label', 'up-level', D.levels, u.level)}</div>
+            <div class="field"><div class="label-row"><span class="field-label" id="lvl-label">Level</span>${infoTip('lvl-tip', 'Level', '<span><b>Single:</b> Testing one skill in isolation.</span><span><b>Combined:</b> Testing multiple skills simultaneously.</span><span><b>Storyboard:</b> Testing skills within the context of a provided storyboard.</span>', true)}</div>${segmented('Level', 'lvl-label', 'up-level', D.levels, u.level)}</div>
             <div class="field"><label class="field-label" for="up-tokens">Token cost</label>
               <div class="input-affix"><input class="input" id="up-tokens" data-bind="upload.tokens" value="${esc(u.tokens)}" inputmode="numeric" placeholder="e.g. 48,000" autocomplete="off"><span class="affix">tokens</span></div></div>
           </div>
@@ -717,15 +718,15 @@
             <div class="field"><div class="label-row"><span class="field-label" id="edit-label">Editable</span>${infoTip('edit-tip', 'Editable', 'Are text, timing and layers adjustable in AE?')}</div>${segmented('Editable', 'edit-label', 'up-editable', ['Yes', 'No'], u.editable)}</div>
           </div>
           <div class="field-row">
-            <div class="field"><div class="label-row"><label class="field-label" for="up-fidelity">Fidelity</label>${infoTip('fid-hint', 'Fidelity', 'Share of requested properties visible in the render')}</div>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-fidelity">Fidelity</label>${infoTip('fid-hint', 'Fidelity', 'Share of requested properties visible in the render.')}</div>
               <div class="input-affix short"><input class="input ${err.fidelity ? 'is-invalid' : ''}" id="up-fidelity" data-bind="upload.fidelity" value="${esc(u.fidelity)}" inputmode="decimal" placeholder="e.g. 85" autocomplete="off" aria-describedby="fid-hint" ${err.fidelity ? 'aria-invalid="true"' : ''}><span class="affix">%</span></div>
               ${fieldError(err.fidelity)}</div>
-            <div class="field"><div class="label-row"><label class="field-label" for="up-quality">Quality</label>${infoTip('q-hint', 'Quality', 'Score from your local quality check')}</div>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-quality">Quality</label>${infoTip('q-hint', 'Quality', 'Score from your local quality check.')}</div>
               <div class="input-affix short"><input class="input ${err.quality ? 'is-invalid' : ''}" id="up-quality" data-bind="upload.quality" value="${esc(u.quality)}" inputmode="decimal" placeholder="e.g. 4.2" autocomplete="off" aria-describedby="q-hint" ${err.quality ? 'aria-invalid="true"' : ''}><span class="affix">/ 5</span></div>
               ${fieldError(err.quality)}</div>
           </div>
           <div class="field-row">
-            <div class="field"><div class="label-row"><label class="field-label" for="up-runs-at-level">Runs at level</label>${infoTip('ral-tip', 'Runs at level', 'Total runs for this skill set and level, including this one')}<span class="tag tag-grey tag-strong">Auto-filled</span></div>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-runs-at-level">Runs at level</label>${infoTip('ral-tip', 'Runs at level', 'Total runs for this skill set and level, including this one.')}<span class="tag tag-grey tag-strong">Auto-filled</span></div>
               <input class="input ${err.runsAtLevel ? 'is-invalid' : ''}" id="up-runs-at-level" data-bind="upload.runsAtLevel" value="${esc(u.runsAtLevel !== null ? u.runsAtLevel : (u.skills.length ? runsAtLevel(u) : ''))}" placeholder="${u.skills.length ? '' : 'Fills in once you pick a skill'}" inputmode="numeric" autocomplete="off" ${err.runsAtLevel ? 'aria-invalid="true"' : ''}>
               ${fieldError(err.runsAtLevel)}</div>
             <div class="field"><div class="label-row"><label class="field-label" for="up-uploaded">Uploaded</label><span class="tag tag-grey tag-strong">Auto-filled</span></div>
