@@ -124,6 +124,16 @@
       `<span class="tooltip" role="tooltip" id="${tipId}"><b>${esc(name)}</b><span>${esc(desc || 'No description yet')}</span></span></span>`;
   }
 
+  // Archive cards: the first skill, then "+N" for the rest (hover or focus lists them), so every card stays one line tall.
+  function skillTagsCapped(skills, uid) {
+    if (skills.length <= 1) return skills.map(s => skillTagWithTip(s, uid)).join('');
+    const rest = skills.slice(1);
+    const tipId = 'tip-' + uid + '-more';
+    return skillTagWithTip(skills[0], uid) +
+      `<span class="tip-wrap more-wrap"><span class="tag tag-grey tag-more" tabindex="0" aria-label="${rest.length} more skill${rest.length === 1 ? '' : 's'}" aria-describedby="${tipId}">+${rest.length}</span>` +
+      `<span class="tooltip" role="tooltip" id="${tipId}"><b>Also tested</b>${rest.map(n => `<span>${esc(n)}</span>`).join('')}</span></span>`;
+  }
+
   /* --------------------------------------------------------------- toasts */
 
   function toast(msg, action) {
@@ -418,7 +428,7 @@
       </div>
       <div class="vcard-body">
         <div class="vcard-title-row"><h3 class="vcard-title">${esc(r.file)}</h3><span class="vcard-date">${fmtShort(r.date)}</span></div>
-        <div class="tag-row">${r.skills.map(s => skillTagWithTip(s, r.id)).join('')}</div>
+        <div class="tag-row is-capped">${skillTagsCapped(r.skills, r.id)}</div>
       </div>
       <a class="vcard-open" href="#/archive/${r.id}" aria-label="View details for ${esc(r.file)}"></a>
       <div class="vcard-hover" aria-hidden="true"><span>View details</span></div>

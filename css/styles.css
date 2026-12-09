@@ -820,3 +820,8 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 /* Section headers match Run details: 20px in the header font. Most recent runs and All skills opt back in to the header font. */
 .recorded-card .card-title { font-size: 20px; }
 .table-card .card-title.display-title { font-family: var(--font-display); font-variation-settings: 'opsz' 72; letter-spacing: -.01em; font-size: 20px; }
+/* Archive cards: skills stay on one line; a long first skill name is cut with "…" before the +N */
+.vcard .tag-row.is-capped { flex-wrap: nowrap; min-width: 0; }
+.vcard .tag-row.is-capped > .tip-wrap:first-child { min-width: 0; }
+.vcard .tag-row.is-capped > .tip-wrap:first-child > .tag { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vcard .tag-row.is-capped > .more-wrap { flex: none; }
