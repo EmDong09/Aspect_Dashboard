@@ -847,13 +847,13 @@
     const original = (run && run.prompt) || u.prompt.trim() || 'No original prompt recorded.';
     return uploadHeader('Feedback') + `
       <section class="card feedback-card" aria-labelledby="fb-title">
-        <h2 class="card-title" id="fb-title">Your feedback</h2>
+        <div class="suggest-head"><h2 class="card-title" id="fb-title">Your feedback</h2>${tag('Optional', 'grey')}</div>
         <div class="field"><label class="field-label" for="up-liked">What do you like about this run?</label>
           <textarea class="textarea sm" id="up-liked" data-bind="upload.liked" placeholder="e.g. ${esc(D.feedbackExample.liked)}">${esc(u.liked)}</textarea></div>
         <div class="field"><label class="field-label" for="up-change">What don't you like, or what should change?</label>
           <textarea class="textarea sm" id="up-change" data-bind="upload.change" placeholder="e.g. ${esc(D.feedbackExample.change)}">${esc(u.change)}</textarea></div>
         <div class="actions-right">
-          <button type="button" class="btn btn-secondary" id="up-suggest" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''} ${u.change.trim() ? '' : 'disabled'} title="${u.change.trim() ? '' : 'Add what should change first'}">${u.suggested ? 'Refresh suggested prompt' : 'Suggest prompt (optional)'}</button>
+          <button type="button" class="btn btn-secondary" id="up-suggest" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''} ${u.change.trim() ? '' : 'disabled'} title="${u.change.trim() ? '' : 'Add what should change first'}">${u.suggested ? 'Refresh suggested prompt' : 'Suggest prompt'}</button>
           <button type="button" class="btn btn-primary" data-action="up-goto" data-value="3">Continue to review</button></div>
       </section>
       ${u.suggested ? `<section class="card feedback-card" aria-labelledby="sp-title" id="suggested">
