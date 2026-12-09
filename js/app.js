@@ -957,7 +957,7 @@
     const drops = notes.map(([label, text, extra]) => `<details class="note-drop"><summary><span>${label}</span>${ic('chevD', 16)}</summary>
         <div class="note-body"><div class="prompt-scroll note-text" tabindex="0" aria-label="${label}">${esc(text)}</div>${extra}</div></details>`).join('');
     const actions = `<div class="modal-actions">
-        ${r.videoUrl ? `<a class="btn btn-secondary" href="${esc(r.videoUrl)}" download="${esc(r.file)}" target="_blank" rel="noreferrer">Download</a>` : `<button type="button" class="btn btn-secondary" disabled>Video unavailable</button>`}
+        ${r.videoUrl ? `<a class="btn btn-secondary" href="${esc(videoDownloadUrl(r.videoUrl, r.file))}" download="${esc(r.file)}" rel="noreferrer">Download</a>` : `<button type="button" class="btn btn-secondary" disabled>Video unavailable</button>`}
         ${archive ? `<button type="button" class="btn btn-danger-outline" data-action="delete-run" data-id="${r.id}">${ic('trash', 16)} Delete</button>` : `<a class="btn btn-primary" href="#/archive/${r.id}">Open in archive</a>`}
       </div>`;
     let content;
@@ -1335,6 +1335,11 @@
       modal.addEventListener('toggle', update, true); // a dropdown opening or closing changes the height
     }
     update();
+  }
+  // Browsers ignore a link's download attribute for files on another site (the videos live in
+  // Supabase storage), so ask storage to send the file as an attachment under the run's name.
+  function videoDownloadUrl(url, name) {
+    try { const u = new URL(url); u.searchParams.set('download', name || ''); return u.toString(); } catch (e) { return url; }
   }
   // Scroll el to top over ms, fast at first and slowing gently into place (ease-out quint).
   // Stops if the reader scrolls or the card is replaced.
