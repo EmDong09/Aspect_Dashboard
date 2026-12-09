@@ -654,7 +654,7 @@
         return `<button type="button" role="option" aria-selected="${on}" class="menu-item lg ${on ? 'is-selected' : ''}" data-action="up-toggle-skill" data-value="${esc(n)}"><span class="check">${on ? ic('check', 12) : ''}</span>${esc(n)}</button>`;
       }).join('') || '<p class="menu-empty">No matching skills</p>'}</div>
       <div class="menu-divider"></div>
-      <button type="button" class="menu-item lg link-btn" style="font-size:16px" data-action="up-add-skill">${ic('plus', 14)} ${canAdd ? `Add “${esc(skillDisplayName(q))}”` : 'Add new skill'}</button></div>`;
+      <button type="button" class="menu-item lg link-btn" style="font-size:15px" data-action="up-add-skill">${ic('plus', 14)} ${canAdd ? `Add “${esc(skillDisplayName(q))}”` : 'Add new skill'}</button></div>`;
     const vid = u.video;
     const videoField = vid
       ? `<div class="video-file" id="dropzone">
