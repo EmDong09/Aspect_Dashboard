@@ -295,8 +295,9 @@
   }
 
   // Run table rows show the skill(s) under the test name (no version number).
-  function runRowCells(r) {
-    return `<td><div class="skill-cell"><b>${esc(r.file)}</b><small>${esc(skillLabel(r))}</small></div></td>
+  // href: where the run name links to (keyboard access to the run details card).
+  function runRowCells(r, href) {
+    return `<td><div class="skill-cell"><b title="${esc(r.file)}">${href ? `<a class="row-link-inline" href="${href}">${esc(r.file)}</a>` : esc(r.file)}</b><small title="${esc(skillLabel(r))}">${esc(skillLabel(r))}</small></div></td>
       <td>${levelTag(r.level)}</td>
       <td>${esc(r.runsAtLevel)}</td>
       <td>${completeIcon(r.complete)}</td>
@@ -347,7 +348,7 @@
           <a class="link-btn" href="#/runs">View all runs ${ic('arrow', 14)}</a></div>
         <div class="table-scroll"><table class="table table-runs">
           <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
-          <tbody>${recent.length ? recent.map(r => `<tr>${runRowCells(r)}</tr>`).join('') : '<tr><td colspan="9" class="muted">No test runs in this time range yet.</td></tr>'}</tbody>
+          <tbody>${recent.length ? recent.map(r => `<tr class="clickable ${r.id === state.route.id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r, '#/overview/' + r.id)}</tr>`).join('') : '<tr><td colspan="9" class="muted">No test runs in this time range yet.</td></tr>'}</tbody>
         </table></div>
       </section>`;
   }
@@ -400,9 +401,9 @@
       </div>
       <section class="card table-card" aria-label="Runs">
         <div class="table-scroll"><table class="table table-runs">
-          <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}<th><span class="visually-hidden">Open</span></th></tr></thead>
-          <tbody>${rows.length ? rows.map(r => `<tr class="clickable ${r.id === id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r)}<td class="row-chev"><a href="#/runs/${r.id}" aria-label="Open ${esc(r.file)}">${ic('chevR', 14)}</a></td></tr>`).join('')
-            : `<tr><td colspan="10" class="muted" style="text-align:center;height:120px">No runs match these filters.</td></tr>`}</tbody>
+          <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
+          <tbody>${rows.length ? rows.map(r => `<tr class="clickable ${r.id === id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r, '#/runs/' + r.id)}</tr>`).join('')
+            : `<tr><td colspan="9" class="muted" style="text-align:center;height:120px">No runs match these filters.</td></tr>`}</tbody>
         </table></div>
         <div class="table-footer"><span class="count">Showing ${list.length ? start + 1 : 0}–${start + rows.length} of ${list.length} runs</span><span class="spacer"></span>${pagination('runsView', v.page, pages)}</div>
       </section>`;
@@ -558,16 +559,21 @@
       ? ['Skill', 'Tier', 'Tests covering', 'Levels covered', 'Best quality', 'Avg cost / run', 'Last run']
       : ['Skill', 'Tests covering', 'Levels covered', 'Best quality', 'Avg cost / run', 'Last run'];
     let body;
+    const sq = state.skillsView.q.trim().toLowerCase();
+    const noMatch = cols => `<tr><td colspan="${cols}" class="empty-row">No skills match “${esc(state.skillsView.q.trim())}”. <button type="button" class="link-btn" data-action="clear-skills-search">Clear search</button></td></tr>`;
     if (!editing) {
-      const sq = state.skillsView.q.trim().toLowerCase();
       const shown = state.skills.filter(s => !sq || s.name.toLowerCase().includes(sq) || (s.desc || '').toLowerCase().includes(sq));
       body = shown.length ? shown.map(s => `<tr>
         <td><div class="skill-cell"><b>${esc(s.name)}</b><span class="desc">${esc(s.desc || '')}</span></div></td>
         <td>${esc(s.tests)}</td><td><div class="tag-row">${s.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div></td>
         <td>${esc(s.best)}</td><td>${esc(s.cost)}</td><td class="muted">${esc(s.last)}</td></tr>`).join('')
-        : `<tr><td colspan="6" class="empty-row">No skills match “${esc(state.skillsView.q.trim())}”. <button type="button" class="link-btn" data-action="clear-skills-search">Clear search</button></td></tr>`;
+        : noMatch(6);
     } else {
+      // The search filters the editable rows too (by current or original name, or description).
+      // Rows it hides keep their edits and are still saved; new rows always stay in view.
+      const matches = row => !sq || !row.skill || [row.name, row.orig, row.desc].some(x => (x || '').toLowerCase().includes(sq));
       body = state.skillsEdit.rows.map((row, i) => {
+        if (!matches(row)) return '';
         if (row.removed) {
           return `<tr class="is-removed"><td><span class="struck">${esc(row.orig)}</span></td><td>${esc(row.skillType)}</td><td>${esc(row.skill.tests)}</td>
             <td><div class="tag-row">${row.skill.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div></td><td>${esc(row.skill.best)}</td><td>${esc(row.skill.cost)}</td><td>${esc(row.skill.last)}</td>
@@ -583,7 +589,7 @@
           <td>${s ? esc(s.best) : '<span class="muted">—</span>'}</td><td>${s ? esc(s.cost) : '<span class="muted">—</span>'}</td>
           <td class="muted">${s ? esc(s.last) : '—'}</td>
           <td style="text-align:right"><button type="button" class="icon-btn" data-action="remove-skill" data-index="${i}" aria-label="Remove ${esc(row.name || 'new skill')}">${ic('trash', 16)}</button></td></tr>`;
-      }).join('');
+      }).join('') || (sq ? noMatch(head.length + 1) : '');
     }
     return `<header class="page-header"><h1 class="page-title">Evaluating skills</h1></header>
       ${editing ? `<div class="alert" role="note">${ic('info', 16)} Removing a skill moves every test run tagged only with that skill to Recently deleted. Runs that also include other skills stay in the archive.</div>` : ''}
@@ -592,7 +598,7 @@
           <div><h2 class="card-title display-title" id="all-skills">All skills</h2>
             <p class="card-sub">${state.skills.length} ${state.skills.length === 1 ? 'skill' : 'skills'} documented</p></div>
           <span class="spacer"></span>
-          ${editing ? '' : `<label class="search skills-search">${ic('search', 16)}<input id="skills-q" data-bind="skillsView.q" data-live value="${esc(state.skillsView.q)}" placeholder="Search skills" aria-label="Search skills by name or description" autocomplete="off"></label>`}
+          <label class="search skills-search">${ic('search', 16)}<input id="skills-q" data-bind="skillsView.q" data-live value="${esc(state.skillsView.q)}" placeholder="Search skills" aria-label="Search skills by name or description" autocomplete="off"></label>
           ${editing
             ? `<button type="button" class="btn btn-secondary" data-action="cancel-edit" ${state.skillsSaving ? 'disabled' : ''}>Cancel</button><button type="button" class="btn btn-primary" data-action="save-skills" ${state.skillsSaving ? 'disabled' : ''}>${state.skillsSaving ? 'Saving…' : 'Save changes'}</button>`
             : `<button type="button" class="btn btn-secondary btn-sm" data-action="edit-skills">${ic('pencil', 14)}<span class="btn-label">Edit skills</span></button>`}
@@ -1119,7 +1125,6 @@
     document.querySelectorAll('[data-nav]').forEach(a => {
       if (a.dataset.nav === NAV_FOR[page]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    $('#app').classList.toggle('no-sidebar', page === 'runs');
     const signOut = $('#sign-out');
     if (signOut) signOut.hidden = false;
     balanceSkillsTable();
@@ -1321,8 +1326,6 @@
   function parseRoute() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
     const page = VIEWS[parts[0]] ? parts[0] : 'overview';
-    // The Overview table is read-only; an old #/overview/<id> link opens the run in All runs.
-    if (page === 'overview' && parts[1]) { history.replaceState(null, '', '#/runs/' + parts[1]); return { page: 'runs', id: parts[1] }; }
     return { page, id: parts[1] || null };
   }
   let lastHash = null;
@@ -1666,7 +1669,7 @@
     releaseVideo(u);
     state.upload = freshUpload();
     go('#/overview');
-    if (run) toast(message || 'Run uploaded', { label: 'View', fn: () => go('#/runs/' + run.id) });
+    if (run) toast(message || 'Run uploaded', { label: 'View', fn: () => go('#/overview/' + run.id) });
   }
 
   function handleAction(el, e) {
@@ -1811,7 +1814,7 @@
 
       case 'edit-skills':
         state.skillsEdit = { rows: state.skills.map(s => ({ skill: s, name: s.name, orig: s.name, desc: s.desc || '', skillType: s.skillType || 'Technique', removed: false })) };
-        render(); { const f = $('#skill-name-0'); f && f.focus(); } break;
+        render(); { const f = $('.skills-table .name-input'); f && f.focus(); } break;
       case 'clear-skills-search': state.skillsView.q = ''; render(); { const i = $('#skills-q'); i && i.focus(); } break;
       case 'cancel-edit': state.skillsEdit = null; render(); break;
       case 'save-skills': saveSkills(); break;
