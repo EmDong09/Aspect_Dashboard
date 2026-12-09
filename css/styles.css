@@ -72,9 +72,9 @@ p, h1, h2, h3 { margin: 0; }
   display: flex; flex-direction: column; gap: 4px; padding: 36px 16px 28px; /* logo centered on the page title */
   background: var(--bg-sidebar); overflow-y: auto;
 }
-.logo { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; margin-bottom: 24px; color: #fff; } /* first nav item lines up with the Day/Week/Month filter */
-.logo img { width: 27px; height: 22px; }
-.logo span { font-size: 24px; font-weight: 600; line-height: 1.4; }
+.logo { display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 8px; margin-bottom: 24px; color: #fff; } /* first nav item lines up with the Day/Week/Month filter */
+.logo img { width: 32px; height: 26px; } /* icon scaled with the wordmark */
+.logo span { font-size: 28px; font-weight: 600; line-height: 1.2; } /* same size as page titles like Overview */
 .logo span, .auth-logo span[aria-hidden] { font-family: var(--font-display); font-variation-settings: 'opsz' 72; letter-spacing: -.02em; } /* logo wordmark in the header font */
 .nav-item {
   display: flex; align-items: center; padding: 10px 12px; border-radius: 10px;
@@ -751,7 +751,9 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
     gap: 4px; padding: 12px 16px; overflow-x: auto;
   }
   .logo { margin: 0 12px 0 0; }
-  .logo span { font-size: 19px; }
+  .logo { gap: 10px; }
+  .logo img { width: 27px; height: 22px; }
+  .logo span { font-size: 24px; } /* matches the mobile page title */
   .nav-item { white-space: nowrap; padding: 8px 10px; font-size: 14px; }
   .sidebar-flex, .token-spend { display: none; }
   .main, .app.no-sidebar .main { padding: 20px 16px 40px; gap: 20px; }
