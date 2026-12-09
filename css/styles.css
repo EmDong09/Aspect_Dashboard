@@ -31,7 +31,7 @@
   --shadow-menu: 0 12px 32px rgba(0, 0, 0, 0.14);
   --shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.3);
   --shadow-tip: 0 8px 20px rgba(0, 0, 0, 0.22);
-  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', ui-sans-serif, system-ui, 'Segoe UI', sans-serif; /* headers: SF Pro Display on Apple devices (the aspect.inc headline font), Inter Display elsewhere */
+  --font-display: 'Bricolage Grotesque', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; /* headers: closest match to the aspect.inc headline */
   --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --sidebar-w: 248px;
   color-scheme: light;
@@ -75,6 +75,7 @@ p, h1, h2, h3 { margin: 0; }
 .logo { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; margin-bottom: 24px; color: #fff; } /* first nav item lines up with the Day/Week/Month filter */
 .logo img { width: 27px; height: 22px; }
 .logo span { font-size: 24px; font-weight: 600; line-height: 1.4; }
+.logo span, .auth-logo span[aria-hidden] { font-family: var(--font-display); font-variation-settings: 'opsz' 72; letter-spacing: -.02em; } /* logo wordmark in the header font */
 .nav-item {
   display: flex; align-items: center; padding: 10px 12px; border-radius: 10px;
   font-size: 15px; font-weight: 500; line-height: normal; color: var(--text-nav);
@@ -792,8 +793,8 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 .auth-form .btn { margin-top: 20px; }
 @media (max-width: 480px) { .auth-card { padding: 36px 24px; } }
 
-/* Headers use Inter Display (the optical size for large text) with tighter spacing, like the aspect.inc headline; body text stays Inter. */
+/* Headers use Bricolage Grotesque with tighter spacing, the closest match to the aspect.inc headline; body text stays Inter. */
 .page-title, .card-title, .question, .modal-title, .dialog-title, .kpi .value, .bench-head h3 {
-  font-family: var(--font-display); font-weight: 600; font-variation-settings: 'opsz' 32; letter-spacing: -.01em;
+  font-family: var(--font-display); font-weight: 600; font-variation-settings: 'opsz' 72; letter-spacing: -.01em; /* opsz 72: the display shapes used in the aspect.inc headline */
 }
 .page-title, .kpi .value { letter-spacing: -.025em; }
