@@ -220,8 +220,8 @@
       </div>
     </div>`;
   }
-  function syncRealPlayer() {
-    const card = document.querySelector('[data-real-player]');
+  // card: the player to update (pages like Comparison show more than one); defaults to the first.
+  function syncRealPlayer(card = document.querySelector('[data-real-player]')) {
     if (!card) return;
     const v = card.querySelector('video');
     const playing = !v.paused && !v.ended;
@@ -544,12 +544,12 @@
   }
 
   /* ---------------------------------------------------------- upload flow */
-  // Figma V2: 02 Enter run, 03 Review & upload, 04b Quality check (compare to
-  // best) and 05/05b Feedback. Benchmark results come from local testing.
-  // "Upload run" saves the run; the compare step only appears when that skill
-  // and level already has a best run, otherwise the new run becomes best.
+  // Steps: 1 Enter run, 2 Feedback, 3 Review & upload, 4 Comparison.
+  // Nothing is saved until "Upload run" on step 3, which saves the run with its
+  // feedback in one go. Comparison (pick Best) only appears when that skill and
+  // level already has a run to compare against; otherwise the upload finishes there.
 
-  const STEPS = ['Enter run', 'Review & upload', 'Quality check', 'Feedback'];
+  const STEPS = ['Enter run', 'Feedback', 'Review & upload', 'Comparison'];
   function stepper(step) {
     return `<ol class="stepper" aria-label="Upload progress" style="list-style:none;margin:0;padding:0">${STEPS.map((label, i) => {
       const n = i + 1;
@@ -557,7 +557,7 @@
       const dot = n < step ? ic('check', 14) : n;
       const inner = `<span class="step-dot">${dot}</span><span class="step-label">${label}</span>`;
       return (i ? `<li aria-hidden="true" style="display:contents"><span class="step-line ${n <= step ? 'is-done' : ''}"></span></li>` : '') +
-        `<li style="display:contents">${n < step && step <= 2
+        `<li style="display:contents">${n < step && step <= 3 // before the upload you can go back to any earlier step
           ? `<button type="button" class="step ${cls}" data-action="up-goto" data-value="${n}" aria-label="Back to step ${n}: ${label}">${inner}</button>`
           : `<span class="step ${cls}" ${n === step ? 'aria-current="step"' : ''}>${inner}</span>`}</li>`;
     }).join('')}</ol>`;
@@ -630,7 +630,7 @@
 
   function viewUpload() {
     const u = state.upload;
-    return [null, uploadEnter, uploadReview, uploadCompare, uploadFeedback][u.step](u);
+    return [null, uploadEnter, uploadFeedback, uploadReview, uploadCompare][u.step](u);
   }
 
   function segmented(label, id, action, options, current) {
@@ -812,27 +812,31 @@
           </section>
         </div>
         <div class="actions-right">
-          <button type="button" class="btn btn-secondary" data-action="up-goto" data-value="1" ${u.saving ? 'disabled' : ''}>Back to edit</button>
+          <button type="button" class="btn btn-secondary" data-action="up-goto" data-value="2" ${u.saving ? 'disabled' : ''}>Back</button>
           <button type="button" class="btn btn-primary${u.saving ? ' is-busy' : ''}" data-action="up-upload" ${u.saving ? 'disabled aria-busy="true"' : ''}>${u.saving ? `<span class="btn-spinner" aria-hidden="true"></span>Uploading video…` : 'Upload run'}</button>
         </div>
       </div></div>`;
   }
 
+  // Comparison: play the real videos (the new run's signed URL, or the local file it was uploaded from).
+  function cmpPlayer(url, r, id) {
+    return url ? realPlayer({ url, name: r.file, duration: Number.parseFloat(r.duration) || null }) : `<div class="player-card">${videoBlock(id, r.file)}${playerBar(id)}</div>`;
+  }
   function uploadCompare(u) {
     const run = findRun(u.runId);
     const target = findRun(u.compareId);
-    return uploadHeader('Quality check') + `
+    return uploadHeader('Comparison') + `
       <h2 class="question">${target.best ? 'Is the new run better than your current best?' : 'Which run is better?'}</h2>
       <p class="note">${ic('info', 16)} Your pick sets the best version for this skill and level.</p>
       <div class="compare-grid">
         <section class="card compare-card" aria-label="${target.best ? 'Current best' : 'Earlier run'}">
           <div class="compare-head">${tag(target.best ? 'Current best' : 'Earlier run', target.best ? 'green' : 'grey')}<span class="name">${esc(target.file)}</span><span class="meta">${esc(target.quality)}</span></div>
-          ${videoBlock('cmp-best', '')}${playerBar('cmp-best')}
+          ${cmpPlayer(target.videoUrl, target, 'cmp-best')}
           <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="best">${target.best ? 'Keep current best' : 'Choose this run as Best'}</button>
         </section>
         <section class="card compare-card" aria-label="New run">
           <div class="compare-head">${tag('New run', 'brand')}<span class="name">${esc(run.file)}</span><span class="meta">${esc(run.quality)}</span></div>
-          ${videoBlock('cmp-new', '')}${playerBar('cmp-new')}
+          ${cmpPlayer(run.videoUrl || (u.video && u.video.url), run, 'cmp-new')}
           <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="new">New run is better</button>
         </section>
       </div>`;
@@ -850,7 +854,7 @@
           <textarea class="textarea sm" id="up-change" data-bind="upload.change" placeholder="e.g. ${esc(D.feedbackExample.change)}">${esc(u.change)}</textarea></div>
         <div class="actions-right">
           <button type="button" class="btn btn-secondary" id="up-suggest" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''} ${u.change.trim() ? '' : 'disabled'} title="${u.change.trim() ? '' : 'Add what should change first'}">${u.suggested ? 'Refresh suggested prompt' : 'Suggest prompt (optional)'}</button>
-          <button type="button" class="btn btn-primary" data-action="up-save">Save</button></div>
+          <button type="button" class="btn btn-primary" data-action="up-goto" data-value="3">Continue to review</button></div>
       </section>
       ${u.suggested ? `<section class="card feedback-card" aria-labelledby="sp-title" id="suggested">
         <div class="suggest-head"><span class="suggest-icon">${ic('sparkle', 16)}</span><h2 class="card-title" id="sp-title">Suggested prompt</h2>${tag('Optional', 'grey')}</div>
@@ -886,62 +890,6 @@
   function runEditInput(ed, key, label, attrs = '') {
     return `<input class="input ${ed.errors[key] ? 'is-invalid' : ''}" id="re-${key}" data-run-edit="${key}" value="${esc(ed[key])}" aria-label="${label}" autocomplete="off" ${ed.errors[key] ? 'aria-invalid="true"' : ''} ${attrs}>`;
   }
-  // Edit mode on the run details card. When it opens, the prompt box ends level with the
-  // bottom of the video; the "What you liked" box starts level with the benchmark result
-  // boxes (and its label level with "Benchmark results"). The prompt box can still be
-  // dragged taller; after that its height is left as the person set it. Layout only.
-  function alignRunEdit() {
-    alignRunEditLayout();
-    // Remember the height set here, so only a drag by the person counts as "resized".
-    const prompt = $('#re-prompt');
-    if (prompt && state.runEdit && !state.runEdit.promptH) prompt.dataset.fitH = prompt.getBoundingClientRect().height;
-  }
-  function alignRunEditLayout() {
-    const modal = $('#modal');
-    const ed = state.runEdit;
-    const card = modal && modal.querySelector('.modal-player .player-card');
-    const prompt = modal && modal.querySelector('#re-prompt');
-    const notes = modal && modal.querySelector('.modal-notes');
-    if (!ed || !card || !prompt || !notes) return;
-    const labels = [...notes.querySelectorAll('label.k')];
-    notes.style.paddingTop = ''; labels.forEach(l => { l.style.marginBottom = ''; });
-    prompt.style.height = ed.promptH ? `${ed.promptH}px` : '';
-    const c = card.getBoundingClientRect(), pr = prompt.getBoundingClientRect();
-    if (pr.left < c.right) return; // columns stacked on a narrow screen: nothing to line up
-    const fitPrompt = () => { // bottom of the prompt box level with the bottom of the video
-      if (ed.promptH) return;
-      for (let i = 0; i < 3; i++) {
-        const off = card.getBoundingClientRect().bottom - prompt.getBoundingClientRect().bottom;
-        if (Math.abs(off) < 0.5) break;
-        const h = prompt.getBoundingClientRect().height + off;
-        if (h < 72) return; // too short to be a usable text box
-        prompt.style.height = `${h}px`;
-      }
-    };
-    fitPrompt();
-    if (!prompt.dataset.watched && window.ResizeObserver) { // the person dragged the box: keep that height
-      prompt.dataset.watched = '1';
-      new ResizeObserver(() => {
-        const h = prompt.getBoundingClientRect().height;
-        if (!state.runEdit || !prompt.isConnected || !prompt.dataset.fitH || !h) return;
-        const known = state.runEdit.promptH || Number(prompt.dataset.fitH);
-        if (Math.abs(h - known) > 1) { state.runEdit.promptH = h; alignRunEdit(); }
-      }).observe(prompt);
-    }
-    const benchLabel = [...modal.querySelectorAll('.modal-meta .label-xs')].find(el => el.textContent.trim() === 'Benchmark results');
-    const benchGrid = modal.querySelector('.modal-meta .bench-grid');
-    const liked = notes.querySelector('#re-liked');
-    const likedLabel = notes.querySelector('label[for="re-liked"]');
-    if (!benchLabel || !benchGrid || !liked || !likedLabel) return;
-    // Same space between label and box on both sides, so labels and boxes both line up.
-    const extra = (benchGrid.getBoundingClientRect().top - benchLabel.getBoundingClientRect().bottom)
-      - (liked.getBoundingClientRect().top - likedLabel.getBoundingClientRect().bottom);
-    labels.forEach(l => { l.style.marginBottom = `${extra}px`; });
-    const shift = benchGrid.getBoundingClientRect().top - liked.getBoundingClientRect().top;
-    notes.style.paddingTop = `${Math.max(0, parseFloat(getComputedStyle(notes).paddingTop) + shift)}px`;
-    fitPrompt(); // the padding can move the card slightly
-  }
-
   async function saveRunEdit() {
     const ed = state.runEdit;
     const run = ed && findRun(ed.id);
@@ -951,7 +899,7 @@
     if (isNaN(f)) errors.fidelity = 'Enter the fidelity score.'; else if (f < 0 || f > 100) errors.fidelity = 'Fidelity is a percentage from 0 to 100.';
     if (isNaN(q)) errors.quality = 'Enter the quality score.'; else if (q < 0 || q > 5) errors.quality = 'Quality is a score from 0 to 5.';
     ed.errors = errors; ed.v++;
-    if (Object.keys(errors).length) { renderModal(); const el = $('#re-' + Object.keys(errors)[0]); el && el.focus(); return; }
+    if (Object.keys(errors).length) { renderModal(); const el = $('#re-' + Object.keys(errors)[0]); if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } return; }
     ed.saving = true; renderModal();
     try {
       await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(run.id)}`, {
@@ -977,60 +925,68 @@
     }
   }
 
-  function runModal(r, context) {
-    const archive = context === 'archive';
-    const ed = state.runEdit && state.runEdit.id === r.id ? state.runEdit : null;
-    const passFail = (key, label) => `<div class="segmented re-seg" role="radiogroup" aria-label="${label}">${['Pass', 'Fail'].map(o =>
-      `<button type="button" role="radio" aria-checked="${ed[key] === o}" data-action="run-edit-set" data-key="${key}" data-value="${o}">${o}</button>`).join('')}</div>`;
+  // Same text the upload Feedback step suggests: the original prompt plus the feedback. Built here, not stored.
+  function runSuggestedPrompt(r) {
+    const liked = r.liked && r.liked !== '—' ? r.liked : '';
+    const change = r.change && r.change !== '—' ? r.change : '';
+    if (!liked.trim() && !change.trim()) return '';
+    return buildSuggestedPrompt({ prompt: r.prompt || '', liked, change });
+  }
+  // Run details card: one scrolling column, for viewing and for editing (ed set).
+  function runModalView(r, archive, ed) {
+    const suggested = runSuggestedPrompt(r);
+    const copyBtn = suggested ? '<button type="button" class="link-btn note-copy" data-action="run-copy-prompt">Copy prompt</button>' : '';
+    const player = r.videoUrl ? realPlayer({ url: r.videoUrl, name: r.file, duration: Number.parseFloat(r.duration) || null }) : `<div class="player-card">${videoBlock('m-' + r.id, r.file)}${playerBar('m-' + r.id, true)}</div>`;
+    const head = `<div class="modal-title-row"><h2 class="modal-title" id="modal-title">${esc(r.file)}</h2>
+        ${ed ? '<span class="tag tag-brand">Editing</span>' : `<button type="button" class="btn btn-secondary btn-sm modal-edit" data-action="run-edit">${ic('pencil', 14)} Edit</button>`}
+        <button type="button" class="close-btn" data-action="close-modal" aria-label="Close">${ic('x', 20)}</button></div>
+      <p class="muted">Uploaded ${fmtLong(r.date)} · ${esc(r.time)}</p>`;
+    const meta = `<dl class="meta-grid">
+        <dt>Skills</dt><dd>${r.skills.map(s => tag(s, 'grey')).join('')}</dd>
+        <dt>Level</dt><dd>${levelTag(r.level)}${r.best ? bestTag() : ''}</dd>
+        <dt>Token cost</dt><dd>${esc(r.tokens)}${archive && r.tokens !== '—' ? ' tokens' : ''}${archive && r.cost && r.cost !== '—' ? ' · ' + esc(r.cost) : ''}</dd>
+      </dl>`;
+    const benchGrid = `<div class="bench-grid">
+        <div class="bench"><p class="k">Completion</p><p class="v">${esc(r.complete)}</p></div>
+        <div class="bench"><p class="k">Fidelity</p><p class="v">${esc(r.fidelity)}</p></div>
+        <div class="bench"><p class="k">Editability</p><p class="v">${r.editable === 'Yes' ? 'Pass' : r.editable === 'No' ? 'Fail' : esc(r.editable)}</p></div>
+        <div class="bench"><p class="k">Quality</p><p class="v">${esc(r.quality)}</p></div>
+      </div>`;
+    const notes = [['Original prompt', r.prompt || 'No prompt recorded', ''], ['What you liked', r.liked || '—', ''], ['What to change', r.change || '—', ''],
+      ['Suggested prompt', suggested || 'Add feedback to get a suggested prompt.', copyBtn]];
+    const drops = notes.map(([label, text, extra]) => `<details class="note-drop"><summary><span>${label}</span>${ic('chevD', 16)}</summary>
+        <div class="note-body"><div class="prompt-scroll note-text" tabindex="0" aria-label="${label}">${esc(text)}</div>${extra}</div></details>`).join('');
+    const actions = `<div class="modal-actions">
+        ${r.videoUrl ? `<a class="btn btn-secondary" href="${esc(r.videoUrl)}" download="${esc(r.file)}" target="_blank" rel="noreferrer">Download</a>` : `<button type="button" class="btn btn-secondary" disabled>Video unavailable</button>`}
+        ${archive ? `<button type="button" class="btn btn-danger-outline" data-action="delete-run" data-id="${r.id}">${ic('trash', 16)} Delete</button>` : `<a class="btn btn-primary" href="#/archive/${r.id}">Open in archive</a>`}
+      </div>`;
+    let content;
+    if (ed) {
+      const passFail = (key, l) => `<div class="segmented re-seg" role="radiogroup" aria-label="${l}">${['Pass', 'Fail'].map(o =>
+        `<button type="button" role="radio" aria-checked="${ed[key] === o}" data-action="run-edit-set" data-key="${key}" data-value="${o}">${o}</button>`).join('')}</div>`;
+      const area = (key, l, rows) => `<label class="label-xs" for="re-${key}">${l}</label><textarea class="input re-text" id="re-${key}" data-run-edit="${key}" rows="${rows}">${esc(ed[key])}</textarea>`;
+      content = `<p class="label-xs">Benchmark results</p><div class="bench-grid">
+          <div class="bench"><p class="k">Completion</p>${passFail('complete', 'Completion')}</div>
+          <div class="bench"><label class="k" for="re-fidelity">Fidelity</label><div class="input-affix">${runEditInput(ed, 'fidelity', 'Fidelity', 'inputmode="decimal" placeholder="e.g. 85"')}<span class="affix">%</span></div>${fieldError(ed.errors.fidelity)}</div>
+          <div class="bench"><p class="k">Editability</p>${passFail('editable', 'Editability')}</div>
+          <div class="bench"><label class="k" for="re-quality">Quality</label><div class="input-affix">${runEditInput(ed, 'quality', 'Quality', 'inputmode="decimal" placeholder="e.g. 4.2"')}<span class="affix">/ 5</span></div>${fieldError(ed.errors.quality)}</div>
+        </div>
+        ${area('prompt', 'Original prompt', 4)}${area('liked', 'What you liked', 3)}${area('change', 'What to change', 3)}
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-action="run-edit-cancel" ${ed.saving ? 'disabled' : ''}>Cancel</button>
+          <button type="button" class="btn btn-primary" data-action="run-edit-save" ${ed.saving ? 'disabled' : ''}>${ed.saving ? 'Saving…' : 'Save changes'}</button>
+        </div>`;
+    } else {
+      content = `<p class="label-xs">Benchmark results</p>${benchGrid}<div class="stack-drops">${drops}</div>${actions}`;
+    }
+    const body = `<div class="stack-col${ed ? ' is-editing' : ''}">${head}${player}${meta}${content}</div>
+      <button type="button" class="scroll-hint" data-action="run-scroll-more" tabindex="-1" aria-hidden="true">More below ${ic('chevD', 14)}</button>`;
     return `<div class="scrim" data-action="scrim">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1" id="modal">
-        <div class="modal-player">
-          ${r.videoUrl ? realPlayer({ url: r.videoUrl, name: r.file, duration: Number.parseFloat(r.duration) || null }) : `<div class="player-card">${videoBlock('m-' + r.id, r.file)}${playerBar('m-' + r.id, true)}</div>`}
-          <div class="modal-notes">
-            ${ed ? `<label class="k" for="re-liked">What you liked</label><textarea class="input re-text" id="re-liked" data-run-edit="liked" rows="2">${esc(ed.liked)}</textarea>
-            <label class="k" for="re-change">What to change</label><textarea class="input re-text" id="re-change" data-run-edit="change" rows="2">${esc(ed.change)}</textarea>`
-            : `<p class="k">What you liked</p><div class="prompt-scroll-wrap note-wrap"><div class="prompt-scroll note-scroll" tabindex="0" aria-label="What you liked">${esc(r.liked || '—')}</div></div>
-            <p class="k">What to change</p><div class="prompt-scroll-wrap note-wrap"><div class="prompt-scroll note-scroll" tabindex="0" aria-label="What to change">${esc(r.change || '—')}</div></div>`}
-          </div>
-        </div>
-        <div class="modal-meta">
-          <div class="modal-title-row"><h2 class="modal-title" id="modal-title">${esc(r.file)}</h2>
-            ${ed ? '<span class="tag tag-brand">Editing</span>' : `<button type="button" class="btn btn-secondary btn-sm modal-edit" data-action="run-edit">${ic('pencil', 14)} Edit</button>`}
-            <button type="button" class="close-btn" data-action="close-modal" aria-label="Close">${ic('x', 20)}</button></div>
-          <p class="muted">Uploaded ${fmtLong(r.date)} · ${esc(r.time)}</p>
-          <dl class="meta-grid">
-            <dt>Skills</dt><dd>${r.skills.map(s => tag(s, 'grey')).join('')}</dd>
-            <dt>Level</dt><dd>${levelTag(r.level)}${r.best ? bestTag() : ''}</dd>
-            <dt>Token cost</dt><dd>${esc(r.tokens)}${archive && r.tokens !== '—' ? ' tokens' : ''}${archive && r.cost && r.cost !== '—' ? ' · ' + esc(r.cost) : ''}</dd>
-          </dl>
-          ${ed ? `<label class="label-xs" for="re-prompt">Original prompt</label>
-          <textarea class="input re-text" id="re-prompt" data-run-edit="prompt" rows="4">${esc(ed.prompt)}</textarea>`
-          : `<p class="label-xs">Original prompt</p>
-          <div class="prompt-scroll-wrap"><div class="prompt-scroll" tabindex="0" aria-label="Original prompt">${esc(r.prompt || 'No prompt recorded')}</div></div>`}
-          <p class="label-xs">Benchmark results</p>
-          ${ed ? `<div class="bench-grid">
-            <div class="bench"><p class="k">Completion</p>${passFail('complete', 'Completion')}</div>
-            <div class="bench"><label class="k" for="re-fidelity">Fidelity</label><div class="input-affix">${runEditInput(ed, 'fidelity', 'Fidelity', 'inputmode="decimal" placeholder="e.g. 85"')}<span class="affix">%</span></div>${fieldError(ed.errors.fidelity)}</div>
-            <div class="bench"><p class="k">Editability</p>${passFail('editable', 'Editability')}</div>
-            <div class="bench"><label class="k" for="re-quality">Quality</label><div class="input-affix">${runEditInput(ed, 'quality', 'Quality', 'inputmode="decimal" placeholder="e.g. 4.2"')}<span class="affix">/ 5</span></div>${fieldError(ed.errors.quality)}</div>
-          </div>
-          <div class="modal-actions">
-            <button type="button" class="btn btn-secondary" data-action="run-edit-cancel" ${ed.saving ? 'disabled' : ''}>Cancel</button>
-            <button type="button" class="btn btn-primary" data-action="run-edit-save" ${ed.saving ? 'disabled' : ''}>${ed.saving ? 'Saving…' : 'Save changes'}</button>
-          </div>` : `<div class="bench-grid">
-            <div class="bench"><p class="k">Completion</p><p class="v">${esc(r.complete)}</p></div>
-            <div class="bench"><p class="k">Fidelity</p><p class="v">${esc(r.fidelity)}</p></div>
-            <div class="bench"><p class="k">Editability</p><p class="v">${r.editable === 'Yes' ? 'Pass' : r.editable === 'No' ? 'Fail' : esc(r.editable)}</p></div>
-            <div class="bench"><p class="k">Quality</p><p class="v">${esc(r.quality)}</p></div>
-          </div>
-          <div class="modal-actions">
-            ${r.videoUrl ? `<a class="btn btn-secondary" href="${esc(r.videoUrl)}" download="${esc(r.file)}" target="_blank" rel="noreferrer">Download</a>` : `<button type="button" class="btn btn-secondary" disabled>Video unavailable</button>`}
-            ${archive
-              ? `<button type="button" class="btn btn-danger-outline" data-action="delete-run" data-id="${r.id}">${ic('trash', 16)} Delete</button>`
-              : `<a class="btn btn-primary" href="#/archive/${r.id}">Open in archive</a>`}
-          </div>`}
-        </div>
-      </div></div>`;
+      <div class="modal modal-stack" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1" id="modal">${body}</div></div>`;
+  }
+  function runModal(r, context) {
+    const ed = state.runEdit && state.runEdit.id === r.id ? state.runEdit : null;
+    return runModalView(r, context === 'archive', ed);
   }
 
   function confirmDialog(c) {
@@ -1262,11 +1218,14 @@
       // where it's playing) and don't replay the pop-in, so the card doesn't flash.
       const oldKey = runLayer.dataset.key || '', base = showRun ? run.id + '|' + page : null;
       const sameRun = !!base && (oldKey === base || oldKey.startsWith(base + '|'));
-      const keptCard = sameRun ? runLayer.querySelector('.modal-player .player-card') : null;
+      const keptCard = sameRun ? runLayer.querySelector('.modal .player-card') : null;
+      const oldModal = sameRun ? runLayer.querySelector('#modal') : null;
+      const keptScroll = oldModal ? oldModal.scrollTop : 0; // stay where the reader was
       runLayer.innerHTML = showRun ? runModal(run, page === 'archive' ? 'archive' : 'run') : '';
+      if (keptScroll) { const m = runLayer.querySelector('#modal'); if (m) m.scrollTop = keptScroll; }
       runLayer.dataset.key = runKey;
       if (keptCard) {
-        const fresh = runLayer.querySelector('.modal-player .player-card');
+        const fresh = runLayer.querySelector('.modal .player-card');
         const src = el => { const v = el && el.querySelector('video'); return v ? v.getAttribute('src') : null; };
         if (fresh && src(fresh) === src(keptCard)) fresh.replaceWith(keptCard);
         const scrim = runLayer.querySelector('.scrim'); scrim && scrim.classList.add('no-anim');
@@ -1276,7 +1235,7 @@
         alignRunCard();
         const modalEl = runLayer.querySelector('#modal'); // measure again once the pop-in animation settles
         if (modalEl) modalEl.addEventListener('animationend', alignRunCard, { once: true });
-        const card = runLayer.querySelector('.modal-player .player-card'); // and if the player resizes
+        const card = runLayer.querySelector('.modal .player-card'); // and if the player resizes
         if (card && window.ResizeObserver) { runCardObserver && runCardObserver.disconnect(); runCardObserver = new ResizeObserver(() => alignRunCard()); runCardObserver.observe(card); }
       } else if (runCardObserver) { runCardObserver.disconnect(); runCardObserver = null; }
     }
@@ -1367,32 +1326,19 @@
   // Run details card (view mode): the Original prompt box ends level with the bottom of the video, and
   // "What you liked" starts level with "Benchmark results". Layout only.
   let runCardObserver = null;
+  // One-column card: show "More below" until the reader reaches the bottom.
+  function watchRunScroll(modal) {
+    const update = () => modal.classList.toggle('at-bottom', modal.scrollTop + modal.clientHeight >= modal.scrollHeight - 8);
+    if (!modal.dataset.scrollWatch) {
+      modal.dataset.scrollWatch = '1';
+      modal.addEventListener('scroll', update, { passive: true });
+      modal.addEventListener('toggle', update, true); // a dropdown opening or closing changes the height
+    }
+    update();
+  }
   function alignRunCard() {
     const modal = $('#modal');
-    if (modal && modal.querySelector('#re-prompt')) { alignRunEdit(); return; } // edit mode has its own layout
-    const card = modal && modal.querySelector('.modal-player .player-card');
-    const box = modal && modal.querySelector('.modal-meta .prompt-scroll');
-    const wrap = box && box.parentElement;
-    const notes = modal && modal.querySelector('.modal-notes');
-    if (!card || !box || !wrap || !notes) return;
-    box.style.height = ''; box.style.maxHeight = ''; wrap.style.flexShrink = ''; notes.style.paddingTop = '';
-    if (box.getBoundingClientRect().left < card.getBoundingClientRect().right) return; // stacked on a narrow screen
-    const fit = () => {
-      for (let i = 0; i < 4; i++) {
-        const off = card.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
-        if (Math.abs(off) < 0.5) return;
-        const h = box.getBoundingClientRect().height + off;
-        if (h < 44) { box.style.height = ''; box.style.maxHeight = ''; wrap.style.flexShrink = ''; return; } // no room: keep the default
-        wrap.style.flexShrink = '0'; box.style.maxHeight = 'none'; box.style.height = `${h}px`;
-      }
-    };
-    fit();
-    const bench = [...modal.querySelectorAll('.modal-meta .label-xs')].find(el => el.textContent.trim() === 'Benchmark results');
-    const first = notes.firstElementChild;
-    if (!bench || !first) return;
-    const shift = bench.getBoundingClientRect().top - first.getBoundingClientRect().top;
-    notes.style.paddingTop = `${Math.max(0, parseFloat(getComputedStyle(notes).paddingTop) + shift)}px`;
-    fit(); // the padding can move the card slightly
+    if (modal && modal.classList.contains('modal-stack')) watchRunScroll(modal);
   }
 
   function exportCsv() {
@@ -1548,7 +1494,11 @@
           editable: u.editable === 'Yes',
           fidelity_percent: fidelityValue(u),
           quality_score: qualityValue(u),
-          uploaded_at: new Date(`${u.uploaded}T12:00:00`).toISOString()
+          uploaded_at: new Date(`${u.uploaded}T12:00:00`).toISOString(),
+          // Feedback from step 2 is saved with the run (same columns the details card edits).
+          liked_feedback: u.liked.trim(),
+          change_feedback: u.change.trim(),
+          feedback_submitted_at: u.liked.trim() || u.change.trim() ? new Date().toISOString() : null
         })
       });
       runCreated = true;
@@ -1566,19 +1516,15 @@
         tokens: row.token_count == null ? '—' : Number(row.token_count).toLocaleString('en-US'), cost: '—',
         duration: row.duration_seconds == null ? '0:00' : fmtDuration(Number(row.duration_seconds)),
         date: uploadedAt.toISOString().slice(0, 10), time: nowTime(uploadedAt), prompt: row.original_prompt,
-        liked: '', change: '', deleted: false, daysLeft: null, storageKey,
+        liked: row.liked_feedback || '', change: row.change_feedback || '', deleted: false, daysLeft: null, storageKey,
         videoUrl: await window.ASPECT_SUPABASE.signedVideoUrl(storageKey).catch(() => null)
       };
       state.runs.unshift(run);
       recountRunsAtLevel();
       u.runId = run.id;
       u.saving = false;
-      if (target) { u.compareId = target.id; u.step = 3; toast('Run uploaded'); }
-      else {
-        u.step = 4;
-        toast('First run uploaded. Compare a second run at this skill and level to choose Best.');
-      }
-      render(); window.scrollTo(0, 0);
+      if (target) { u.compareId = target.id; u.step = 4; toast('Run uploaded'); render(); window.scrollTo(0, 0); }
+      else finishUpload('First run uploaded. Compare a second run at this skill and level to choose Best.');
     } catch (error) {
       let runCleanupSucceeded = !runCreated;
       if (runCreated) {
@@ -1620,33 +1566,20 @@
         if (item.level === winner.level && item.skillIds && winner.skillIds.some(id => item.skillIds.includes(id))) item.best = false;
       });
       winner.best = true;
-      u.step = 4; render(); window.scrollTo(0, 0);
+      finishUpload(choice === 'new' ? 'Run uploaded and set as Best' : 'Run uploaded');
     } catch (error) {
       toast(`Could not save the best-run choice: ${error.message || 'try again.'}`);
     }
   }
 
-  async function finishUpload(saveFeedback) {
+  // Leave the upload flow once the run is saved (and Best picked, if there was a comparison).
+  function finishUpload(message) {
     const u = state.upload;
     const run = findRun(u.runId);
-    if (run && saveFeedback) {
-      try {
-        const liked = u.liked.trim(), change = u.change.trim();
-        await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(run.id)}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-          body: JSON.stringify({ liked_feedback: liked, change_feedback: change, feedback_submitted_at: new Date().toISOString() })
-        });
-        run.liked = liked; run.change = change;
-      } catch (error) {
-        toast(`Feedback was not saved: ${error.message || 'try again.'}`);
-        return;
-      }
-    }
     releaseVideo(u);
     state.upload = freshUpload();
     go('#/overview');
-    if (run) toast(saveFeedback ? 'Run saved' : 'Run uploaded without feedback', { label: 'View', fn: () => go('#/runs/' + run.id) });
+    if (run) toast(message || 'Run uploaded', { label: 'View', fn: () => go('#/runs/' + run.id) });
   }
 
   function handleAction(el, e) {
@@ -1706,9 +1639,22 @@
         go('#/' + state.route.page + '/' + el.dataset.id); break;
       case 'scrim': if (e.target === el) closeModal(); break;
       case 'close-modal': closeModal(); break;
+      case 'run-scroll-more': {
+        const modal = el.closest('.modal');
+        modal.scrollBy({ top: modal.clientHeight * 0.7, behavior: 'smooth' });
+        break;
+      }
+      case 'run-copy-prompt': {
+        const r = findRun(state.route.id);
+        const text = r && runSuggestedPrompt(r);
+        const fail = () => toast('Could not copy. Select the text and copy it instead.');
+        if (text && navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Suggested prompt copied'), fail);
+        else fail();
+        break;
+      }
       case 'run-edit': {
         const r = findRun(state.route.id);
-        if (r) { startRunEdit(r); renderModal(); const f = $('#re-prompt'); f && f.focus(); }
+        if (r) { startRunEdit(r); renderModal(); const f = $('#re-prompt'); f && f.focus({ preventScroll: true }); }
         break;
       }
       case 'run-edit-set': if (state.runEdit) { state.runEdit[el.dataset.key] = val; state.runEdit.v++; renderModal(); const b = document.querySelector(`[data-action="run-edit-set"][data-key="${el.dataset.key}"][data-value="${val}"]`); b && b.focus(); } break;
@@ -1716,14 +1662,16 @@
       case 'run-edit-save': saveRunEdit(); break;
       case 'play': togglePlayer(el.dataset.id); break;
       case 'real-play': {
-        const v = document.querySelector('[data-real-player] video');
+        const card = el.closest('[data-real-player]') || document.querySelector('[data-real-player]');
+        const v = card && card.querySelector('video');
         if (!v) break;
-        if (v.paused || v.ended) { document.querySelector('[data-real-player] .real-video').classList.remove('show-controls'); v.play().catch(() => toast('This video format can’t be played in your browser.')); }
+        if (v.paused || v.ended) { card.querySelector('.real-video').classList.remove('show-controls'); v.play().catch(() => toast('This video format can’t be played in your browser.')); }
         else v.pause();
         break;
       }
       case 'real-seek': {
-        const v = document.querySelector('[data-real-player] video');
+        const card = el.closest('[data-real-player]') || document.querySelector('[data-real-player]');
+        const v = card && card.querySelector('video');
         if (!v || !isFinite(v.duration)) break;
         const r = el.getBoundingClientRect();
         v.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * v.duration;
@@ -1818,15 +1766,15 @@
       case 'up-complete': u.complete = val; u.touched.complete = true; render(); break;
       case 'up-editable': u.editable = val; u.touched.editable = true; render(); break;
       case 'up-cancel': {
-        if (u.runId) { // the run is already uploaded; only the feedback would be lost
-          askConfirm({ title: 'Leave without feedback?', body: "Your test run is already uploaded. Anything you've added on this step won't be saved.", ok: 'Leave', icon: 'x',
-            fn: () => { state.confirm = null; finishUpload(false); } });
+        if (u.runId) { // the run (with its feedback) is already uploaded; only the Best pick is skipped
+          askConfirm({ title: 'Leave without comparing?', body: 'Your test run and feedback are already uploaded. Best stays as it is for this skill and level.', ok: 'Leave', icon: 'x',
+            fn: () => { state.confirm = null; finishUpload('Run uploaded'); } });
           break;
         }
         const dirty = u.step > 1 || u.skills.length || u.prompt || u.video || u.tokens || u.fidelity || u.quality;
         const reset = () => { releaseVideo(u); state.upload = freshUpload(); state.confirm = null; go('#/overview'); };
         askConfirm({ title: 'Discard this test run?',
-          body: dirty ? "The run details, video and benchmark results you've entered won't be saved." : 'You’ll leave the upload page. Nothing has been entered yet.',
+          body: dirty ? "The run details, video, benchmark results and feedback you've entered won't be saved." : 'You’ll leave the upload page. Nothing has been entered yet.',
           ok: 'Discard', icon: 'x', fn: reset });
         break;
       }
@@ -1846,7 +1794,6 @@
         else fail();
         break;
       }
-      case 'up-save': finishUpload(true); break;
       default: break;
     }
   }
@@ -2077,7 +2024,7 @@
   });
 
   ['play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'seeked'].forEach(type =>
-    document.addEventListener(type, e => { if (e.target.closest && e.target.closest('[data-real-player]')) syncRealPlayer(); }, true));
+    document.addEventListener(type, e => { const card = e.target.closest && e.target.closest('[data-real-player]'); if (card) syncRealPlayer(card); }, true));
 
   window.addEventListener('hashchange', onRoute);
   window.addEventListener('resize', balanceSkillsTable);

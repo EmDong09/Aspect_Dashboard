@@ -656,28 +656,44 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 @keyframes pop-in { from { transform: translateY(8px) scale(.98); } to { transform: none; } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .modal {
-  position: relative; display: flex; width: 1040px; max-width: 100%; max-height: calc(100vh - 48px);
+  position: relative; display: flex; width: 1120px; max-width: 100%; max-height: calc(100vh - 64px);
   background: #fff; border-radius: 20px; box-shadow: var(--shadow-modal); overflow: hidden; animation: pop-in .18s ease-out;
 }
 .modal:focus, .dialog:focus { outline: none; }
 .modal-player { flex: 0 0 61.5%; display: flex; flex-direction: column; min-width: 0; }
 .modal-player .video { border-radius: 0; aspect-ratio: 16 / 9; }
-.modal-notes { display: flex; flex-direction: column; gap: 8px; padding: 20px; font-size: 14px; }
+.modal-notes { display: flex; flex-direction: column; gap: 10px; padding: 28px; font-size: 14px; }
 .modal-notes .k { font-size: 13px; color: var(--text-muted); font-weight: 500; }
 .modal-notes .v { color: var(--text-primary); margin-bottom: 16px; } /* 24px down to the next label */
 /* Feedback boxes scroll like the Original prompt box; same height as the boxes in edit mode */
-.modal-notes .note-wrap { margin-bottom: 16px; } /* 24px down to the next label */
+.modal-notes .note-wrap { margin-bottom: 18px; } /* 28px down to the next label */
+.modal-notes .note-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.modal-notes .note-copy { font-size: 13px; align-self: flex-end; }
+/* Feedback and suggested prompt: collapsible rows under the video */
+.modal-notes:has(.note-drop) { gap: 0; padding-top: 12px; padding-bottom: 12px; }
+.note-drop { border-bottom: 1px solid var(--border-default); }
+.note-drop:last-child { border-bottom: 0; }
+.note-drop summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0; cursor: pointer; list-style: none;
+  font-size: 14px; font-weight: 500; color: var(--text-primary);
+}
+.note-drop summary::-webkit-details-marker { display: none; }
+.note-drop summary svg { color: var(--text-muted); transition: transform .15s ease; flex: none; }
+.note-drop[open] summary svg { transform: rotate(180deg); }
+.note-drop summary:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; border-radius: 6px; }
+.note-body { display: flex; flex-direction: column; gap: 10px; padding-bottom: 18px; }
+.note-text { max-height: 160px; white-space: pre-wrap; }
 .modal-notes .note-wrap:last-child { margin-bottom: 0; }
 .modal-notes .note-scroll { height: 72px; max-height: none; white-space: pre-wrap; }
 .modal-notes .re-text { height: 72px; overflow-y: auto; }
 /* Run details card: each section label sits 8px above its content, with 24px of room above it */
-.modal-meta > .label-xs { margin-top: 10px; margin-bottom: -6px; }
-.modal-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 24px; overflow-y: auto; }
+.modal-meta > .label-xs { margin-top: 12px; margin-bottom: -8px; }
+.modal-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 18px; padding: 28px 32px; overflow-y: auto; }
 .modal-title-row { display: flex; align-items: center; gap: 10px; min-height: 34px; } /* same height with the Edit button or the Editing tag */
 .modal-title { flex: 1; min-width: 0; font-size: 19px; font-weight: 600; overflow-wrap: anywhere; }
 .close-btn { display: inline-flex; padding: 4px; border-radius: 8px; color: var(--text-secondary); }
 .close-btn:hover { background: var(--bg-subtle); color: var(--text-primary); }
-.meta-grid { display: grid; grid-template-columns: 87px 1fr; gap: 10px 0; align-items: center; font-size: 14px; }
+.meta-grid { display: grid; grid-template-columns: 96px 1fr; gap: 14px 0; align-items: center; font-size: 14px; }
 .meta-grid dt { color: var(--text-muted); }
 .meta-grid dd { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .prompt-scroll {
@@ -690,11 +706,11 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
   content: ''; position: absolute; left: 0; right: 10px; bottom: 0; height: 26px; border-radius: 0 0 10px 10px;
   background: linear-gradient(rgba(239, 239, 239, 0), var(--bg-subtle)); pointer-events: none;
 }
-.bench-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.bench { padding: 12px; border-radius: 10px; border: 1px solid var(--border-default); }
+.bench-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bench { padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border-default); }
 .bench .k { font-size: 12px; color: var(--text-muted); }
-.bench .v { font-size: 16px; font-weight: 600; margin-top: 2px; }
-.modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+.bench .v { font-size: 16px; font-weight: 600; margin-top: 4px; }
+.modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: auto; padding-top: 8px; }
 /* Editing an uploaded run in the details card */
 .modal-title-row .modal-edit { margin-left: auto; flex-shrink: 0; }
 .modal-title-row .tag-brand { margin-left: auto; }
@@ -820,6 +836,26 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 /* Section headers match Run details: 20px in the header font. Most recent runs and All skills opt back in to the header font. */
 .recorded-card .card-title { font-size: 20px; }
 .table-card .card-title.display-title { font-family: var(--font-display); font-variation-settings: 'opsz' 72; letter-spacing: -.01em; font-size: 20px; }
+
+/* Run details card (viewing): one scrolling column */
+.modal.modal-stack { width: 760px; display: block; overflow-y: auto; }
+.modal-stack .stack-col { display: flex; flex-direction: column; gap: 18px; padding: 28px 32px; }
+.modal-stack .player-card { border-radius: 12px; overflow: hidden; }
+.modal-stack .label-xs { margin-top: 12px; margin-bottom: -8px; }
+.modal-stack .bench-grid { grid-template-columns: repeat(4, 1fr); }
+.modal-stack .stack-drops { border-top: 1px solid var(--border-default); }
+.modal-stack .modal-actions { padding-top: 4px; }
+.note-body .note-copy { align-self: flex-end; font-size: 13px; }
+/* Scroll cue: a fade over the bottom edge with a "More below" pill; hidden once at the bottom */
+.modal-stack .scroll-hint {
+  position: sticky; bottom: 0; display: flex; align-items: flex-end; justify-content: center; gap: 6px; width: 100%;
+  height: 72px; margin-top: -72px; padding-bottom: 16px; font-size: 13px; font-weight: 600; color: var(--text-primary);
+  background: linear-gradient(rgba(255, 255, 255, 0), #fff 70%); transition: opacity .15s ease;
+}
+.modal-stack .scroll-hint::before { content: ''; position: absolute; inset: auto auto 10px 50%; transform: translateX(-50%); width: 118px; height: 30px; border-radius: 999px; background: #fff; border: 1px solid var(--border-default); box-shadow: 0 2px 6px rgba(0,0,0,.08); z-index: -1; }
+.modal-stack .scroll-hint { isolation: isolate; padding-bottom: 16px; }
+.modal-stack.at-bottom .scroll-hint { opacity: 0; pointer-events: none; }
+@media (max-width: 560px) { .modal-stack .bench-grid { grid-template-columns: 1fr 1fr; } .modal-stack .stack-col { padding: 20px; } }
 /* Archive cards: skills stay on one line; a long first skill name is cut with "…" before the +N */
 .vcard .tag-row.is-capped { flex-wrap: nowrap; min-width: 0; }
 .vcard .tag-row.is-capped > .tip-wrap:first-child { min-width: 0; }
