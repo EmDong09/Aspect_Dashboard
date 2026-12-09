@@ -565,6 +565,12 @@ button.play-btn:hover { transform: scale(1.06); }
 .stars .icon { color: var(--brand-primary); }
 .stars .icon-starOutline { color: var(--border-strong); }
 .actions-right { display: flex; justify-content: flex-end; gap: 10px; }
+/* Upload in progress: moving bar and a hint under the Upload run button */
+.upload-status { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin-top: 12px; }
+.upload-status p { font-size: 13px; color: var(--text-muted); }
+.upload-bar { position: relative; width: 240px; height: 4px; border-radius: 999px; background: var(--bg-subtle); overflow: hidden; }
+.upload-bar span { position: absolute; top: 0; left: -40%; width: 40%; height: 100%; border-radius: inherit; background: var(--brand-primary); animation: upload-slide 1.2s ease-in-out infinite; }
+@keyframes upload-slide { to { left: 100%; } }
 .textarea.sm { min-height: 80px; }
 
 /* quality check: compare to best */
