@@ -682,7 +682,7 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 .note-drop[open] summary svg { transform: rotate(180deg); }
 .note-drop summary:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; border-radius: 6px; }
 .note-body { display: flex; flex-direction: column; gap: 10px; padding-bottom: 18px; }
-.note-text { max-height: 160px; white-space: pre-wrap; }
+.note-body .note-text { max-height: calc(7 * 1.45em + 20px); white-space: pre-wrap; } /* 7 lines (line-height 1.45 + 10px padding top and bottom); longer text scrolls inside */
 .modal-notes .note-wrap:last-child { margin-bottom: 0; }
 .modal-notes .note-scroll { height: 72px; max-height: none; white-space: pre-wrap; }
 .modal-notes .re-text { height: 72px; overflow-y: auto; }

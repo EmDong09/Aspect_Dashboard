@@ -965,7 +965,7 @@
       const passFail = (key, l) => `<div class="segmented re-seg" role="radiogroup" aria-label="${l}">${['Pass', 'Fail'].map(o =>
         `<button type="button" role="radio" aria-checked="${ed[key] === o}" data-action="run-edit-set" data-key="${key}" data-value="${o}">${o}</button>`).join('')}</div>`;
       const area = (key, l, rows) => `<label class="label-xs" for="re-${key}">${l}</label><textarea class="input re-text" id="re-${key}" data-run-edit="${key}" rows="${rows}">${esc(ed[key])}</textarea>`;
-      content = `<p class="label-xs">Benchmark results</p><div class="bench-grid">
+      content = `<p class="label-xs" id="re-start">Benchmark results</p><div class="bench-grid">
           <div class="bench"><p class="k">Completion</p>${passFail('complete', 'Completion')}</div>
           <div class="bench"><label class="k" for="re-fidelity">Fidelity</label><div class="input-affix">${runEditInput(ed, 'fidelity', 'Fidelity', 'inputmode="decimal" placeholder="e.g. 85"')}<span class="affix">%</span></div>${fieldError(ed.errors.fidelity)}</div>
           <div class="bench"><p class="k">Editability</p>${passFail('editable', 'Editability')}</div>
@@ -1336,6 +1336,24 @@
     }
     update();
   }
+  // Scroll el to top over ms, fast at first and slowing gently into place (ease-out quint).
+  // Stops if the reader scrolls or the card is replaced.
+  function easeScroll(el, top, ms) {
+    const from = el.scrollTop, dist = Math.min(top, el.scrollHeight - el.clientHeight) - from;
+    if (Math.abs(dist) < 2) return;
+    let stopped = false; const stop = () => { stopped = true; };
+    el.addEventListener('wheel', stop, { once: true, passive: true });
+    el.addEventListener('touchstart', stop, { once: true, passive: true });
+    const t0 = performance.now();
+    const step = now => {
+      if (stopped || !el.isConnected) return;
+      const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 5);
+      el.scrollTop = from + dist * e;
+      if (p < 1) requestAnimationFrame(step);
+      else { el.removeEventListener('wheel', stop); el.removeEventListener('touchstart', stop); }
+    };
+    requestAnimationFrame(step);
+  }
   function alignRunCard() {
     const modal = $('#modal');
     if (modal && modal.classList.contains('modal-stack')) watchRunScroll(modal);
@@ -1654,7 +1672,16 @@
       }
       case 'run-edit': {
         const r = findRun(state.route.id);
-        if (r) { startRunEdit(r); renderModal(); const f = $('#re-prompt'); f && f.focus({ preventScroll: true }); }
+        if (r) {
+          startRunEdit(r); renderModal(); const f = $('#re-prompt'); f && f.focus({ preventScroll: true });
+          // Glide down so the editable fields start at the top of the card (instant if reduced motion is on).
+          const m = $('#modal'), start = $('#re-start');
+          if (m && start) {
+            const top = m.scrollTop + start.getBoundingClientRect().top - m.getBoundingClientRect().top - 28;
+            const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (calm) m.scrollTop = top; else easeScroll(m, top, 700);
+          }
+        }
         break;
       }
       case 'run-edit-set': if (state.runEdit) { state.runEdit[el.dataset.key] = val; state.runEdit.v++; renderModal(); const b = document.querySelector(`[data-action="run-edit-set"][data-key="${el.dataset.key}"][data-value="${val}"]`); b && b.focus(); } break;
