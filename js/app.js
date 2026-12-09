@@ -415,7 +415,7 @@
   // Always shown on the right of the filter row; disabled until a filter or search is set.
   const clearFiltersBtn = (scope, v) => `<button type="button" class="link-btn clear-filters" data-action="clear-filters" data-scope="${scope}" ${filtersActive(v) ? '' : 'disabled'}>${ic('x', 14)} Clear filters</button>`;
 
-  // Archive thumbnails: a still from 2 seconds in (seeked once the length is known), so the
+  // Archive thumbnails: a still from 4 seconds in (seeked once the length is known), so the
   // card shows what the run is about rather than a blank first frame.
   const midThumb = r => r.videoUrl ? `<video class="vcard-still" src="${esc(r.videoUrl)}" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video>` : '';
 
@@ -1042,7 +1042,7 @@
     const focusId = active && active.id;
     const sel = active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
     view.innerHTML = VIEWS[page]();
-    // Reuse archive thumbnails that already show their 2-second frame, so filtering or
+    // Reuse archive thumbnails that already show their 4-second frame, so filtering or
     // coming back to the page doesn't reload every video (which made the grid flicker).
     if (readyStills.size) view.querySelectorAll('video.vcard-still').forEach(v => {
       const kept = readyStills.get(v.getAttribute('src'));
@@ -1845,11 +1845,11 @@
     if (e.target.id === 'sign-in-form') { e.preventDefault(); submitSignIn(e.target); }
   });
 
-  // Jump each archive thumbnail to 2 seconds in once the length is known (the middle, for clips under 4 seconds).
+  // Jump each archive thumbnail to 4 seconds in once the length is known (the middle, for clips of 4 seconds or less).
   document.addEventListener('loadedmetadata', e => {
     const v = e.target;
     if (!(v instanceof HTMLVideoElement) || !v.classList.contains('vcard-still')) return;
-    if (Number.isFinite(v.duration) && v.duration > 0) v.currentTime = Math.min(2, v.duration / 2);
+    if (Number.isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration > 4 ? 4 : v.duration / 2;
   }, true);
   document.addEventListener('loadeddata', e => {
     const v = e.target;
