@@ -442,11 +442,12 @@ button.play-btn:hover { transform: scale(1.06); }
 
 /* ---------- Forms ---------- */
 .upload-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
-.form-card { display: flex; flex-direction: column; gap: 18px; padding: 28px; }
-.field { display: flex; flex-direction: column; gap: 8px; }
+.form-card { display: flex; flex-direction: column; gap: 24px; padding: 28px; }
+.form-card .card-title { font-size: 20px; } /* Run details / Benchmark results read as section headers above the 14px field labels */
+.field { display: flex; flex-direction: column; gap: 10px; }
 .field-label { font-size: 14px; font-weight: 600; }
 .field-hint { font-size: 13px; color: var(--text-muted); }
-.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .input, .textarea {
   width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border-strong); background: #fff;
   font-size: 15px; color: var(--text-primary); outline: 0; transition: border-color .15s, box-shadow .15s;
@@ -536,13 +537,16 @@ button.play-btn:hover { transform: scale(1.06); }
 .recorded-card { display: flex; flex-direction: column; gap: 14px; padding: 24px; }
 /* Stays in view while the form scrolls (two-column layout only). */
 @media (min-width: 1025px) { .recorded-card { position: sticky; top: 24px; } }
-.recorded-list { display: flex; flex-direction: column; gap: 14px; margin: 0; }
+.recorded-list { display: flex; flex-direction: column; gap: 16px; margin: 0; }
+.recorded-group { display: flex; flex-direction: column; gap: 16px; margin: 0; }
 .recorded-list div { display: flex; justify-content: space-between; gap: 8px; }
 .recorded-list dt { font-size: 14px; font-weight: 500; }
 .recorded-list dd { margin: 0; font-size: 13px; color: var(--text-secondary); min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recorded-list dt { flex: none; }
 .recorded-list dd.muted { color: var(--text-muted); }
 .recorded-list dd.is-complete { color: var(--brand-primary); font-weight: 500; }
+.recorded-list dd.is-lines { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; } /* several skills: one per line */
+.recorded-list dd.is-lines span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 /* review */
 .checks-body { display: grid; grid-template-columns: minmax(0, 500fr) minmax(0, 588fr); gap: 24px; align-items: start; }

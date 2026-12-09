@@ -296,6 +296,15 @@
       <td>${esc(r.tokens)}</td>
       <td class="muted">${fmtShort(r.date)}</td>`;
   }
+  // One definition per benchmark field, shared by the upload form and the run table headers.
+  const FIELD_TIPS = {
+    Level: '<span><b>Single:</b> Testing one skill in isolation.</span><span><b>Combined:</b> Testing multiple skills simultaneously.</span><span><b>Storyboard:</b> Testing skills within the context of a provided storyboard.</span>',
+    Complete: 'Did the run do everything the prompt asked?',
+    Editable: 'Are text, timing and layers adjustable in AE?',
+    Fidelity: 'Share of requested properties visible in the render.',
+    Quality: 'Score from your local quality check.',
+    'Runs at level': 'Total runs for this skill set and level, including this one.'
+  };
   const RUN_HEAD = ['Test name', 'Level', 'Runs at level', 'Complete', 'Fidelity', 'Editable', 'Quality', 'Token cost', 'Uploaded'];
 
   /* ---------------------------------------------------------------- views */
@@ -622,30 +631,36 @@
   }
   const fieldError = msg => msg ? `<p class="field-error" role="alert">${esc(msg)}</p>` : '';
 
-  // "What gets recorded" status per column. Fields the user fills in read
-  // "Awaiting response" until they have a value, then "Complete". Level,
-  // Complete and Editable start with a default, so they count once clicked.
   // "What gets recorded": each column shows the value entered so far, or
   // "Awaiting response" until there is one. Level, Complete and Editable start
-  // with a default, so they count once the user picks an option.
+  // with a default, so they count once the user picks an option. Rows are grouped
+  // to match the form: Run details first, then Benchmark results.
   function recordedList(u) {
     const inRange = (v, max) => !isNaN(v) && v >= 0 && v <= max;
     const f = fidelityValue(u), q = qualityValue(u), tok = toNumber(u.tokens);
-    const rows = [
-      ['Skill', u.skills.length ? u.skills.join(', ') : ''],
-      ['Level', u.level], // Single is selected by default, so it counts as answered
-      ['Runs at level', null],
-      ['Complete', u.complete], // Pass / Yes are pre-selected, so they count as answered too
-      ['Fidelity', inRange(f, 100) ? f + '%' : ''],
-      ['Editable', u.editable],
-      ['Quality', inRange(q, 5) ? q + ' / 5' : ''],
-      ['Token cost', Number.isNaN(tok) ? '' : tok.toLocaleString('en-US') + ' tokens'],
-      ['Uploaded', null]
+    const groups = [
+      [
+        ['Skill(s)', u.skills.length ? u.skills : ''], // one line per skill
+        ['Level', u.level], // Single is selected by default, so it counts as answered
+        ['Token cost', Number.isNaN(tok) ? '' : tok.toLocaleString('en-US') + ' tokens'],
+        ['Prompt', u.prompt.trim() ? 'Uploaded' : ''],
+        ['Video', u.video ? 'Uploaded' : '']
+      ],
+      [
+        ['Complete', u.complete], // Pass / Yes are pre-selected, so they count as answered too
+        ['Editable', u.editable],
+        ['Fidelity', inRange(f, 100) ? f + '%' : ''],
+        ['Quality', inRange(q, 5) ? q + ' / 5' : ''],
+        ['Runs at level', null],
+        ['Date uploaded', null]
+      ]
     ];
-    return rows.map(([k, val]) => {
+    const row = ([k, val]) => {
+      if (Array.isArray(val)) return `<div><dt>${k}</dt><dd class="is-complete is-lines">${val.map(v => `<span title="${esc(v)}">${esc(v)}</span>`).join('')}</dd></div>`;
       const [text, cls] = val === null ? ['Auto-filled', 'muted'] : val ? [val, 'is-complete'] : ['Awaiting response', 'muted'];
       return `<div><dt>${k}</dt><dd class="${cls}" title="${esc(text)}">${esc(text)}</dd></div>`;
-    }).join('');
+    };
+    return groups.map(g => `<dl class="recorded-group">${g.map(row).join('')}</dl>`).join('');
   }
   function refreshRecorded() {
     const el = document.getElementById('recorded-list');
@@ -701,7 +716,7 @@
               <input class="input" id="up-new-desc-${i}" data-new-skill-desc="${esc(n)}" value="${esc(u.newSkillDescs[n] || '')}" maxlength="160" placeholder="What this skill does, in one line" autocomplete="off" aria-describedby="up-new-desc-hint-${i}"></div>`).join('')}</div>` : ''}
           </div>
           <div class="field-row">
-            <div class="field"><div class="label-row"><span class="field-label" id="lvl-label">Level</span>${infoTip('lvl-tip', 'Level', '<span><b>Single:</b> Testing one skill in isolation.</span><span><b>Combined:</b> Testing multiple skills simultaneously.</span><span><b>Storyboard:</b> Testing skills within the context of a provided storyboard.</span>', true)}</div>${segmented('Level', 'lvl-label', 'up-level', D.levels, u.level)}</div>
+            <div class="field"><div class="label-row"><span class="field-label" id="lvl-label">Level</span>${infoTip('lvl-tip', 'Level', FIELD_TIPS.Level, true)}</div>${segmented('Level', 'lvl-label', 'up-level', D.levels, u.level)}</div>
             <div class="field"><label class="field-label" for="up-tokens">Token cost</label>
               <div class="input-affix"><input class="input" id="up-tokens" data-bind="upload.tokens" value="${esc(u.tokens)}" inputmode="numeric" placeholder="e.g. 48,000" autocomplete="off"><span class="affix">tokens</span></div></div>
           </div>
@@ -712,24 +727,24 @@
         </section>
         <section class="card form-card" aria-labelledby="br-title">
           <div class="card-header"><h2 class="card-title" id="br-title">Benchmark results</h2>
-            <span class="spacer"></span><span class="tag tag-grey tag-strong">From local testing</span></div>
+            <span class="tag tag-grey tag-strong">From local testing</span></div>
           <div class="field-row">
-            <div class="field"><div class="label-row"><span class="field-label" id="cmp-label">Complete</span>${infoTip('cmp-tip', 'Complete', 'Did the run do everything the prompt asked?')}</div>${segmented('Complete', 'cmp-label', 'up-complete', ['Pass', 'Fail'], u.complete)}</div>
-            <div class="field"><div class="label-row"><span class="field-label" id="edit-label">Editable</span>${infoTip('edit-tip', 'Editable', 'Are text, timing and layers adjustable in AE?')}</div>${segmented('Editable', 'edit-label', 'up-editable', ['Yes', 'No'], u.editable)}</div>
+            <div class="field"><div class="label-row"><span class="field-label" id="cmp-label">Complete</span>${infoTip('cmp-tip', 'Complete', FIELD_TIPS.Complete)}</div>${segmented('Complete', 'cmp-label', 'up-complete', ['Pass', 'Fail'], u.complete)}</div>
+            <div class="field"><div class="label-row"><span class="field-label" id="edit-label">Editable</span>${infoTip('edit-tip', 'Editable', FIELD_TIPS.Editable)}</div>${segmented('Editable', 'edit-label', 'up-editable', ['Yes', 'No'], u.editable)}</div>
           </div>
           <div class="field-row">
-            <div class="field"><div class="label-row"><label class="field-label" for="up-fidelity">Fidelity</label>${infoTip('fid-hint', 'Fidelity', 'Share of requested properties visible in the render.')}</div>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-fidelity">Fidelity</label>${infoTip('fid-hint', 'Fidelity', FIELD_TIPS.Fidelity)}</div>
               <div class="input-affix short"><input class="input ${err.fidelity ? 'is-invalid' : ''}" id="up-fidelity" data-bind="upload.fidelity" value="${esc(u.fidelity)}" inputmode="decimal" placeholder="e.g. 85" autocomplete="off" aria-describedby="fid-hint" ${err.fidelity ? 'aria-invalid="true"' : ''}><span class="affix">%</span></div>
               ${fieldError(err.fidelity)}</div>
-            <div class="field"><div class="label-row"><label class="field-label" for="up-quality">Quality</label>${infoTip('q-hint', 'Quality', 'Score from your local quality check.')}</div>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-quality">Quality</label>${infoTip('q-hint', 'Quality', FIELD_TIPS.Quality)}</div>
               <div class="input-affix short"><input class="input ${err.quality ? 'is-invalid' : ''}" id="up-quality" data-bind="upload.quality" value="${esc(u.quality)}" inputmode="decimal" placeholder="e.g. 4.2" autocomplete="off" aria-describedby="q-hint" ${err.quality ? 'aria-invalid="true"' : ''}><span class="affix">/ 5</span></div>
               ${fieldError(err.quality)}</div>
           </div>
           <div class="field-row">
-            <div class="field"><div class="label-row"><label class="field-label" for="up-runs-at-level">Runs at level</label>${infoTip('ral-tip', 'Runs at level', 'Total runs for this skill set and level, including this one.')}<span class="tag tag-grey tag-strong">Auto-filled</span></div>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-runs-at-level">Runs at level</label>${infoTip('ral-tip', 'Runs at level', FIELD_TIPS['Runs at level'])}<span class="tag tag-grey tag-strong">Auto-filled</span></div>
               <input class="input ${err.runsAtLevel ? 'is-invalid' : ''}" id="up-runs-at-level" data-bind="upload.runsAtLevel" value="${esc(u.runsAtLevel !== null ? u.runsAtLevel : (u.skills.length ? runsAtLevel(u) : ''))}" placeholder="${u.skills.length ? '' : 'Fills in once you pick a skill'}" inputmode="numeric" autocomplete="off" ${err.runsAtLevel ? 'aria-invalid="true"' : ''}>
               ${fieldError(err.runsAtLevel)}</div>
-            <div class="field"><div class="label-row"><label class="field-label" for="up-uploaded">Uploaded</label><span class="tag tag-grey tag-strong">Auto-filled</span></div>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-uploaded">Date uploaded</label><span class="tag tag-grey tag-strong">Auto-filled</span></div>
               <div class="date-field ${err.uploaded ? 'is-invalid' : ''}" data-action="open-date">${ic('calendar', 16)}<span class="date-text" id="up-uploaded-text">${esc(uploadedText(u))}</span>
                 <input class="date-native" type="date" id="up-uploaded" data-bind="upload.uploaded" value="${esc(u.uploaded)}" max="${todayIso()}" ${err.uploaded ? 'aria-invalid="true"' : ''}></div>
               ${fieldError(err.uploaded)}</div>
@@ -739,7 +754,7 @@
       </div>
       <aside class="card recorded-card" aria-labelledby="rec-title">
         <h2 class="card-title" id="rec-title">What gets recorded</h2>
-        <dl class="recorded-list" id="recorded-list" aria-live="polite">${recordedList(u)}</dl>
+        <div class="recorded-list" id="recorded-list" aria-live="polite">${recordedList(u)}</div>
       </aside>
     </form>`;
   }
