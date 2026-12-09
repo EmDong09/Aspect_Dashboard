@@ -423,7 +423,6 @@
     return `<article class="vcard has-hover">
       <div class="vcard-thumb">${midThumb(r)}
         <span class="tl">${levelTag(r.level)}</span>${r.best ? `<span class="tr">${bestTag()}</span>` : ''}
-        <span class="play-btn" aria-hidden="true">${ic('play', 18)}</span>
         <span class="duration">${r.duration}</span>
       </div>
       <div class="vcard-body">
@@ -481,10 +480,10 @@
       <div class="alert" role="note">${ic('info', 16)} Deleted videos stay here for 30 days, then they're removed permanently. Restore a video to move it back to the archive with its benchmark results.</div>
       <p class="muted">${list.length === total ? total : list.length + ' of ' + total} deleted video${total === 1 ? '' : 's'}</p>
       ${list.length ? `<section class="video-grid" aria-label="Deleted videos">${list.map(r => `<article class="vcard is-deleted">
-          <div class="vcard-thumb">${midThumb(r)}<span class="tl">${levelTag(r.level)}</span><span class="play-btn" aria-hidden="true">${ic('play', 18)}</span><span class="duration">${r.duration}</span></div>
+          <div class="vcard-thumb">${midThumb(r)}<span class="tl">${levelTag(r.level)}</span><span class="duration">${r.duration}</span></div>
           <div class="vcard-body">
             <div class="vcard-title-row"><h3 class="vcard-title">${esc(r.file)}</h3><span class="days-left ${r.daysLeft <= 3 ? 'urgent' : ''}">${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'} left</span></div>
-            <div class="tag-row">${r.skills.map(s => skillTagWithTip(s, r.id)).join('')}</div>
+            <div class="tag-row is-capped">${skillTagsCapped(r.skills, r.id)}</div>
             <div class="deleted-actions">
               <button type="button" class="btn btn-secondary btn-sm" data-action="restore" data-id="${r.id}">${ic('restore', 14)} Restore</button>
               <button type="button" class="link-danger" data-action="delete-forever" data-id="${r.id}">Delete forever</button>
