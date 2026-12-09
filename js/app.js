@@ -631,7 +631,7 @@
       ['Uploaded', null]
     ];
     return rows.map(([k, val]) => {
-      const [text, cls] = val === null ? ['Auto-filled', 'muted'] : val ? [val, 'is-complete'] : ['Awaiting response', ''];
+      const [text, cls] = val === null ? ['Auto-filled', 'muted'] : val ? [val, 'is-complete'] : ['Awaiting response', 'muted'];
       return `<div><dt>${k}</dt><dd class="${cls}" title="${esc(text)}">${esc(text)}</dd></div>`;
     }).join('');
   }
