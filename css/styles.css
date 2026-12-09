@@ -149,7 +149,7 @@ p, h1, h2, h3 { margin: 0; }
   transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s;
 }
 .btn-primary { background: var(--brand-primary); color: #fff; }
-.btn-primary:hover { background: #151a94; }
+.btn-primary:hover { background: #262626; }
 .btn-secondary { background: #fff; border-color: var(--border-strong); color: var(--text-primary); }
 .btn-secondary:hover { border-color: var(--text-muted); background: var(--bg-canvas); }
 .btn-danger { background: var(--accent-red); color: #fff; }
