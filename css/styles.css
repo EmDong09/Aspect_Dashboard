@@ -798,3 +798,4 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
   font-family: var(--font-display); font-weight: 600; font-variation-settings: 'opsz' 72; letter-spacing: -.01em; /* opsz 72: the display shapes used in the aspect.inc headline */
 }
 .page-title, .kpi .value { letter-spacing: -.025em; }
+.table-card .card-title { font-family: var(--font); font-variation-settings: normal; letter-spacing: normal; } /* everything in tables, titles included, uses the body font */
