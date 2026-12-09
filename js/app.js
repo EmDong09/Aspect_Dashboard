@@ -705,7 +705,6 @@
               <div class="multiselect ${open ? 'is-open' : ''} ${err.skills ? 'is-invalid' : ''}" data-action="focus-skill-input">
                 ${u.skills.map(n => `<span class="chip">${esc(n)}<button type="button" data-action="up-remove-skill" data-value="${esc(n)}" aria-label="Remove ${esc(n)}">${ic('x', 12)}</button></span>`).join('')}
                 <input id="up-skill-q" data-bind="upload.skillQuery" data-live value="${esc(u.skillQuery)}" placeholder="Search or add a skill…" autocomplete="off" role="combobox" aria-expanded="${open}" aria-autocomplete="list" ${err.skills ? 'aria-invalid="true"' : ''}>
-                <button type="button" class="ms-chev" data-action="toggle-menu" data-key="up-skills" aria-label="Show skills">${ic('chevD', 16)}</button>
               </div>
               ${open ? menu : ''}
             </div>
@@ -726,8 +725,7 @@
             ${videoField}${fieldError(err.video)}</div>
         </section>
         <section class="card form-card" aria-labelledby="br-title">
-          <div class="card-header"><h2 class="card-title" id="br-title">Benchmark results</h2>
-            <span class="tag tag-grey tag-strong">From local testing</span></div>
+          <div class="card-header"><h2 class="card-title" id="br-title">Benchmark results</h2></div>
           <div class="field-row">
             <div class="field"><div class="label-row"><span class="field-label" id="cmp-label">Complete</span>${infoTip('cmp-tip', 'Complete', FIELD_TIPS.Complete)}</div>${segmented('Complete', 'cmp-label', 'up-complete', ['Pass', 'Fail'], u.complete)}</div>
             <div class="field"><div class="label-row"><span class="field-label" id="edit-label">Editable</span>${infoTip('edit-tip', 'Editable', FIELD_TIPS.Editable)}</div>${segmented('Editable', 'edit-label', 'up-editable', ['Yes', 'No'], u.editable)}</div>
@@ -781,7 +779,7 @@
         </section>
       </div>
       <div class="col">
-        <div class="section-head"><h2 class="card-title">Benchmark results</h2><span class="spacer"></span>${tag('From local testing', 'grey')}</div>
+        <div class="section-head"><h2 class="card-title">Benchmark results</h2></div>
         <div class="bench-cards">
           <section class="card bench-card" aria-labelledby="bc-complete">
             <div class="bench-head"><span class="bench-icon">${ic('target', 18)}</span><h3 id="bc-complete">Complete</h3><span class="spacer"></span>${passTag(u.complete)}</div>
