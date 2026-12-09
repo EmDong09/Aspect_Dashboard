@@ -333,7 +333,7 @@
         <div class="kpis">${kpis.map(([l, v]) => `<div class="card kpi"><p class="label">${l}</p><div class="value-row"><p class="value">${v}</p></div></div>`).join('')}</div>
       </section>
       <section class="card table-card" aria-labelledby="recent-title">
-        <div class="table-card-header"><h2 class="card-title" id="recent-title">Most recent runs</h2><span class="spacer"></span>
+        <div class="table-card-header"><h2 class="card-title display-title" id="recent-title">Most recent runs</h2><span class="spacer"></span>
           <a class="link-btn" href="#/runs">View all runs ${ic('arrow', 14)}</a></div>
         <div class="table-scroll"><table class="table table-runs">
           <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
@@ -520,8 +520,8 @@
       ${editing ? `<div class="alert" role="note">${ic('info', 16)} Removing a skill moves every test run tagged only with that skill to Recently deleted. Runs that also include other skills stay in the archive.</div>` : ''}
       <section class="card table-card" aria-labelledby="all-skills">
         <div class="table-card-header" style="padding:16px 20px">
-          <div><h2 class="card-title" id="all-skills">All skills</h2>
-            <p class="card-sub">${state.skills.length} skills documented</p></div>
+          <div><h2 class="card-title display-title" id="all-skills">All skills</h2>
+            <p class="card-sub">${state.skills.length} ${state.skills.length === 1 ? 'skill' : 'skills'} documented</p></div>
           <span class="spacer"></span>
           ${editing ? '' : `<label class="search skills-search">${ic('search', 16)}<input id="skills-q" data-bind="skillsView.q" data-live value="${esc(state.skillsView.q)}" placeholder="Search skills" aria-label="Search skills by name or description" autocomplete="off"></label>`}
           ${editing

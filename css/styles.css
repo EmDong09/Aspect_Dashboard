@@ -173,7 +173,7 @@ p, h1, h2, h3 { margin: 0; }
 .link-danger:hover { text-decoration: underline; }
 .ghost-btn {
   display: inline-flex; align-items: center; gap: 6px; padding: 10px 4px;
-  font-size: 15px; font-weight: 600; color: var(--text-secondary);
+  font-size: 14px; font-weight: 600; color: var(--text-secondary);
 }
 .ghost-btn:hover { color: var(--text-primary); }
 
@@ -813,3 +813,6 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 }
 .page-title, .kpi .value { letter-spacing: -.025em; }
 .table-card .card-title { font-family: var(--font); font-variation-settings: normal; letter-spacing: normal; } /* everything in tables, titles included, uses the body font */
+/* Section headers match Run details: 20px in the header font. Most recent runs and All skills opt back in to the header font. */
+.recorded-card .card-title { font-size: 20px; }
+.table-card .card-title.display-title { font-family: var(--font-display); font-variation-settings: 'opsz' 72; letter-spacing: -.01em; font-size: 20px; }
