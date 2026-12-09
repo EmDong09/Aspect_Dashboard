@@ -31,7 +31,8 @@
   --shadow-menu: 0 12px 32px rgba(10, 13, 59, 0.14);
   --shadow-modal: 0 24px 60px rgba(10, 13, 59, 0.3);
   --shadow-tip: 0 8px 20px rgba(10, 13, 59, 0.22);
-  --font: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; /* headers: Inter's Display cut, like the aspect.inc headline */
+  --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --sidebar-w: 248px;
   color-scheme: light;
 }
@@ -790,3 +791,9 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 .auth-form .input + .field-label { margin-top: 12px; }                 /* clear gap between Email and Password */
 .auth-form .btn { margin-top: 20px; }
 @media (max-width: 480px) { .auth-card { padding: 36px 24px; } }
+
+/* Headers use Inter Display (the optical size for large text) with tighter spacing, like the aspect.inc headline; body text stays Inter. */
+.page-title, .card-title, .question, .modal-title, .dialog-title, .kpi .value, .bench-head h3 {
+  font-family: var(--font-display); font-weight: 600; font-variation-settings: 'opsz' 32; letter-spacing: -.01em;
+}
+.page-title, .kpi .value { letter-spacing: -.025em; }
