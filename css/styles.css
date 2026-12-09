@@ -804,7 +804,7 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 .auth-card .field-error { margin-top: 8px; text-align: center; }
 .auth-form { display: grid; gap: 8px; margin-top: 13px; }            /* label sits close to its input */
 .auth-form .input + .field-label { margin-top: 12px; }                 /* clear gap between Email and Password */
-.auth-form .btn { margin-top: 20px; }
+.auth-form .btn { margin-top: 24px; justify-self: center; width: 240px; height: 45px; } /* as wide as the longer line of the gray text, as tall as the inputs */
 @media (max-width: 480px) { .auth-card { padding: 36px 24px; } }
 
 /* Headers use Bricolage Grotesque with tighter spacing, the closest match to the aspect.inc headline; body text stays Inter. */
