@@ -69,6 +69,15 @@
   const skillLabel = run => run.skills.join(' + ');
   const activeRuns = () => state.runs.filter(r => !r.deleted);
   const deletedRuns = () => state.runs.filter(r => r.deleted);
+  // Runs at level: how many runs share this exact skill set and level. Runs in
+  // Recently deleted don't count and show "—". Call again whenever runs are
+  // added, deleted, restored or removed so every row stays in step.
+  function recountRunsAtLevel(runs = state.runs) {
+    const keyOf = run => `${run.level}|${run.skillIds.slice().sort().join('|')}`;
+    const counts = new Map();
+    runs.forEach(run => { if (!run.deleted) counts.set(keyOf(run), (counts.get(keyOf(run)) || 0) + 1); });
+    runs.forEach(run => { run.runsAtLevel = run.deleted ? '—' : String(counts.get(keyOf(run)) || 0); });
+  }
   const findRun = id => state.runs.find(r => r.id === id);
   const skillDesc = name => (state.skills.find(s => s.name === name) || {}).desc;
   function allSkillNames() {
@@ -104,6 +113,8 @@
     return `<span class="tag ${ok ? 'tag-green' : 'tag-red'} tag-icon" role="img" aria-label="${text}" title="${text}">${ic(ok ? 'check' : 'x', 14)}</span>`;
   };
   const completeIcon = v => iconPill(v, 'Complete');
+  // Small ⓘ after a field label; hovering or focusing it shows what the field is for.
+  const infoTip = (id, label, text) => `<span class="tip-wrap info-tip"><button type="button" class="info-btn" aria-label="About ${label}" aria-describedby="${id}">${ic('info', 18)}</button><span class="tooltip" role="tooltip" id="${id}"><span>${text}</span></span></span>`;
 
   function skillTagWithTip(name, uid) {
     const desc = skillDesc(name);
@@ -702,23 +713,19 @@
           <div class="card-header"><h2 class="card-title" id="br-title">Benchmark results</h2>
             <span class="spacer"></span><span class="tag tag-grey tag-strong">From local testing</span></div>
           <div class="field-row">
-            <div class="field"><span class="field-label" id="cmp-label">Complete</span>
-              <p class="field-hint">Did the run do everything the prompt asked?</p>${segmented('Complete', 'cmp-label', 'up-complete', ['Pass', 'Fail'], u.complete)}</div>
-            <div class="field"><span class="field-label" id="edit-label">Editable</span>
-              <p class="field-hint">Are text, timing and layers adjustable in AE?</p>${segmented('Editable', 'edit-label', 'up-editable', ['Yes', 'No'], u.editable)}</div>
+            <div class="field"><div class="label-row"><span class="field-label" id="cmp-label">Complete</span>${infoTip('cmp-tip', 'Complete', 'Did the run do everything the prompt asked?')}</div>${segmented('Complete', 'cmp-label', 'up-complete', ['Pass', 'Fail'], u.complete)}</div>
+            <div class="field"><div class="label-row"><span class="field-label" id="edit-label">Editable</span>${infoTip('edit-tip', 'Editable', 'Are text, timing and layers adjustable in AE?')}</div>${segmented('Editable', 'edit-label', 'up-editable', ['Yes', 'No'], u.editable)}</div>
           </div>
           <div class="field-row">
-            <div class="field"><label class="field-label" for="up-fidelity">Fidelity</label>
-              <p class="field-hint" id="fid-hint">Share of requested properties visible in the render</p>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-fidelity">Fidelity</label>${infoTip('fid-hint', 'Fidelity', 'Share of requested properties visible in the render')}</div>
               <div class="input-affix short"><input class="input ${err.fidelity ? 'is-invalid' : ''}" id="up-fidelity" data-bind="upload.fidelity" value="${esc(u.fidelity)}" inputmode="decimal" placeholder="e.g. 85" autocomplete="off" aria-describedby="fid-hint" ${err.fidelity ? 'aria-invalid="true"' : ''}><span class="affix">%</span></div>
               ${fieldError(err.fidelity)}</div>
-            <div class="field"><label class="field-label" for="up-quality">Quality</label>
-              <p class="field-hint" id="q-hint">Score from your local quality check</p>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-quality">Quality</label>${infoTip('q-hint', 'Quality', 'Score from your local quality check')}</div>
               <div class="input-affix short"><input class="input ${err.quality ? 'is-invalid' : ''}" id="up-quality" data-bind="upload.quality" value="${esc(u.quality)}" inputmode="decimal" placeholder="e.g. 4.2" autocomplete="off" aria-describedby="q-hint" ${err.quality ? 'aria-invalid="true"' : ''}><span class="affix">/ 5</span></div>
               ${fieldError(err.quality)}</div>
           </div>
           <div class="field-row">
-            <div class="field"><div class="label-row"><label class="field-label" for="up-runs-at-level">Runs at level</label><span class="tag tag-grey tag-strong">Auto-filled</span></div>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-runs-at-level">Runs at level</label>${infoTip('ral-tip', 'Runs at level', 'Total runs for this skill set and level, including this one')}<span class="tag tag-grey tag-strong">Auto-filled</span></div>
               <input class="input ${err.runsAtLevel ? 'is-invalid' : ''}" id="up-runs-at-level" data-bind="upload.runsAtLevel" value="${esc(u.runsAtLevel !== null ? u.runsAtLevel : (u.skills.length ? runsAtLevel(u) : ''))}" placeholder="${u.skills.length ? '' : 'Fills in once you pick a skill'}" inputmode="numeric" autocomplete="off" ${err.runsAtLevel ? 'aria-invalid="true"' : ''}>
               ${fieldError(err.runsAtLevel)}</div>
             <div class="field"><div class="label-row"><label class="field-label" for="up-uploaded">Uploaded</label><span class="tag tag-grey tag-strong">Auto-filled</span></div>
@@ -1164,15 +1171,7 @@
         storageKey: row.video_storage_key
       };
     });
-    const counts = new Map();
-    runs.forEach(run => {
-      const key = `${run.level}|${run.skillIds.slice().sort().join('|')}`;
-      counts.set(key, (counts.get(key) || 0) + 1);
-    });
-    runs.forEach(run => {
-      const key = `${run.level}|${run.skillIds.slice().sort().join('|')}`;
-      run.runsAtLevel = String(counts.get(key) || 0);
-    });
+    recountRunsAtLevel(runs);
     await Promise.all(runs.map(async run => {
       if (!run.storageKey) return;
       try { run.videoUrl = await api.signedVideoUrl(run.storageKey); } catch { run.videoUrl = null; }
@@ -1320,6 +1319,7 @@
     });
     r.deleted = deleted;
     r.daysLeft = deleted ? 30 : null;
+    recountRunsAtLevel();
     render();
   }
 
@@ -1336,6 +1336,7 @@
     if (r.storageKey) await window.ASPECT_SUPABASE.deleteVideo(r.storageKey);
     await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(r.id)}`, { method: 'DELETE' });
     state.runs = state.runs.filter(item => item.id !== r.id);
+    recountRunsAtLevel();
     render();
     toast(`${r.file} deleted permanently`);
   }
@@ -1546,6 +1547,7 @@
         videoUrl: await window.ASPECT_SUPABASE.signedVideoUrl(storageKey).catch(() => null)
       };
       state.runs.unshift(run);
+      recountRunsAtLevel();
       u.runId = run.id;
       u.saving = false;
       if (target) { u.compareId = target.id; u.step = 3; toast('Run uploaded'); }

@@ -395,6 +395,9 @@ button.play-btn:hover { transform: scale(1.06); }
 .tooltip b { font-size: 14px; font-weight: 600; }
 .tooltip span { font-size: 13px; }
 .tip-wrap:hover .tooltip, .tip-wrap:focus-within .tooltip { opacity: 1; transform: translate(-50%, 0); }
+.info-btn { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin: -3px 0; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text-muted); cursor: help; }
+.info-btn:hover, .info-btn:focus-visible { color: var(--text-primary); }
+.label-row > .info-tip { margin-left: -4px; } /* 4px from the label; the Auto-filled tag keeps its 8px */
 
 /* deleted cards */
 .vcard.is-deleted .vcard-thumb > :not(.duration) { opacity: .45; }
