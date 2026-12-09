@@ -783,9 +783,8 @@
         </div>
         <div class="actions-right">
           <button type="button" class="btn btn-secondary" data-action="up-goto" data-value="1" ${u.saving ? 'disabled' : ''}>Back to edit</button>
-          <button type="button" class="btn btn-primary" data-action="up-upload" ${u.saving ? 'disabled' : ''}>${u.saving ? `Uploading video${u.video && u.video.file ? ` (${fileSize(u.video.file.size)})` : ''}…` : 'Upload run'}</button>
+          <button type="button" class="btn btn-primary${u.saving ? ' is-busy' : ''}" data-action="up-upload" ${u.saving ? 'disabled aria-busy="true"' : ''}>${u.saving ? `<span class="btn-spinner" aria-hidden="true"></span>Uploading video…` : 'Upload run'}</button>
         </div>
-        ${u.saving ? `<div class="upload-status" role="status"><div class="upload-bar" aria-hidden="true"><span></span></div><p>Large files can take a minute. Keep this tab open.</p></div>` : ''}
       </div></div>`;
   }
 
@@ -1472,7 +1471,6 @@
     });
   }
 
-  function fileSize(bytes) { return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`; }
   async function uploadRun() {
     const u = state.upload;
     if (u.saving) return;
