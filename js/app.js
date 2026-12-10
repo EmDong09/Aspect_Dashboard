@@ -309,7 +309,7 @@
   }
   // One definition per benchmark field, shared by the upload form and the run table headers.
   const FIELD_TIPS = {
-    Level: '<span><b>Single:</b> Testing one skill in isolation.</span><span><b>Combined:</b> Testing multiple skills simultaneously.</span><span><b>Storyboard:</b> Testing skills within the context of a provided storyboard.</span>',
+    Level: '<span><b>Single:</b> Testing one skill in isolation, with no storyboard.</span><span><b>Combined:</b> Testing multiple skills simultaneously, with no storyboard.</span><span><b>Storyboard:</b> Testing skills within the context of a provided storyboard.</span>',
     Complete: 'Did the run do everything the prompt asked?',
     Editable: 'Are text, timing and layers adjustable in AE?',
     Fidelity: 'Share of requested properties visible in the render.',
