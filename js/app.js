@@ -921,9 +921,9 @@
       <section class="card feedback-card" aria-labelledby="fb-title">
         <div class="suggest-head"><h2 class="card-title" id="fb-title">Your feedback</h2>${tag('Optional', 'grey')}</div>
         <div class="field"><label class="field-label" for="up-liked">What worked well in this run?</label>
-          <textarea class="textarea sm" id="up-liked" data-bind="upload.liked" placeholder="e.g. ${esc(D.feedbackExample.liked)}">${esc(u.liked)}</textarea></div>
+          <textarea class="textarea sm" id="up-liked" data-bind="upload.liked">${esc(u.liked)}</textarea></div>
         <div class="field"><label class="field-label" for="up-change">What areas need improvement?</label>
-          <textarea class="textarea sm" id="up-change" data-bind="upload.change" placeholder="e.g. ${esc(D.feedbackExample.change)}">${esc(u.change)}</textarea></div>
+          <textarea class="textarea sm" id="up-change" data-bind="upload.change">${esc(u.change)}</textarea></div>
         <div class="actions-right">
           <button type="button" class="btn btn-secondary" id="up-suggest" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''} ${u.change.trim() ? '' : 'disabled'} title="${u.change.trim() ? '' : 'Add areas for improvement first'}">${u.suggested ? 'Refresh suggested prompt' : 'Suggest prompt'}</button>
           <button type="button" class="btn btn-primary" data-action="up-goto" data-value="3">Continue to review</button></div>
