@@ -920,12 +920,12 @@
     return uploadHeader('Feedback') + `
       <section class="card feedback-card" aria-labelledby="fb-title">
         <div class="suggest-head"><h2 class="card-title" id="fb-title">Your feedback</h2>${tag('Optional', 'grey')}</div>
-        <div class="field"><label class="field-label" for="up-liked">What do you like about this run?</label>
+        <div class="field"><label class="field-label" for="up-liked">What worked well in this run?</label>
           <textarea class="textarea sm" id="up-liked" data-bind="upload.liked" placeholder="e.g. ${esc(D.feedbackExample.liked)}">${esc(u.liked)}</textarea></div>
-        <div class="field"><label class="field-label" for="up-change">What don't you like, or what should change?</label>
+        <div class="field"><label class="field-label" for="up-change">What areas need improvement?</label>
           <textarea class="textarea sm" id="up-change" data-bind="upload.change" placeholder="e.g. ${esc(D.feedbackExample.change)}">${esc(u.change)}</textarea></div>
         <div class="actions-right">
-          <button type="button" class="btn btn-secondary" id="up-suggest" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''} ${u.change.trim() ? '' : 'disabled'} title="${u.change.trim() ? '' : 'Add what should change first'}">${u.suggested ? 'Refresh suggested prompt' : 'Suggest prompt'}</button>
+          <button type="button" class="btn btn-secondary" id="up-suggest" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''} ${u.change.trim() ? '' : 'disabled'} title="${u.change.trim() ? '' : 'Add areas for improvement first'}">${u.suggested ? 'Refresh suggested prompt' : 'Suggest prompt'}</button>
           <button type="button" class="btn btn-primary" data-action="up-goto" data-value="3">Continue to review</button></div>
       </section>
       ${u.suggested ? `<section class="card feedback-card" aria-labelledby="sp-title" id="suggested">
@@ -1024,7 +1024,7 @@
         <div class="bench"><p class="k">Editability</p><p class="v">${r.editable === 'Yes' ? 'Pass' : r.editable === 'No' ? 'Fail' : esc(r.editable)}</p></div>
         <div class="bench"><p class="k">Quality</p><p class="v">${esc(r.quality)}</p></div>
       </div>`;
-    const notes = [['Original prompt', r.prompt || 'No prompt recorded', ''], ['What you liked', r.liked || '—', ''], ['What to change', r.change || '—', ''],
+    const notes = [['Original prompt', r.prompt || 'No prompt recorded', ''], ['What worked well', r.liked || '—', ''], ['Areas for improvement', r.change || '—', ''],
       ['Suggested prompt', suggested || 'Add feedback to get a suggested prompt.', copyBtn]];
     const drops = notes.map(([label, text, extra]) => `<details class="note-drop"><summary><span>${label}</span>${ic('chevD', 16)}</summary>
         <div class="note-body"><div class="prompt-scroll note-text" tabindex="0" aria-label="${label}">${esc(text)}</div>${extra}</div></details>`).join('');
@@ -1043,7 +1043,7 @@
           <div class="bench"><p class="k">Editability</p>${passFail('editable', 'Editability')}</div>
           <div class="bench"><label class="k" for="re-quality">Quality</label><div class="input-affix">${runEditInput(ed, 'quality', 'Quality', 'inputmode="decimal" placeholder="e.g. 4.2"')}<span class="affix">/ 5</span></div>${fieldError(ed.errors.quality)}</div>
         </div>
-        ${area('prompt', 'Original prompt', 4)}${area('liked', 'What you liked', 3)}${area('change', 'What to change', 3)}
+        ${area('prompt', 'Original prompt', 4)}${area('liked', 'What worked well', 3)}${area('change', 'Areas for improvement', 3)}
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" data-action="run-edit-cancel" ${ed.saving ? 'disabled' : ''}>Cancel</button>
           <button type="button" class="btn btn-primary" data-action="run-edit-save" ${ed.saving ? 'disabled' : ''}>${ed.saving ? 'Saving…' : 'Save changes'}</button>
@@ -1401,7 +1401,7 @@
   }
 
   // Run details card (view mode): the Original prompt box ends level with the bottom of the video, and
-  // "What you liked" starts level with "Benchmark results". Layout only.
+  // "What worked well" starts level with "Benchmark results". Layout only.
   let runCardObserver = null;
   // One-column card: show "More below" until the reader reaches the bottom.
   function watchRunScroll(modal) {
@@ -1963,7 +1963,7 @@
       if (scope === 'upload') refreshRecorded();
       if (el.id === 'up-change') { // Suggest prompt unlocks once there's feedback on what to change
         const b = document.getElementById('up-suggest'), has = !!el.value.trim();
-        if (b) { b.disabled = !has; b.title = has ? '' : 'Add what should change first'; }
+        if (b) { b.disabled = !has; b.title = has ? '' : 'Add areas for improvement first'; }
       }
       if (el.id === 'up-uploaded') { const t = document.getElementById('up-uploaded-text'); if (t) t.textContent = uploadedText(state.upload); }
       if ('page' in state[scope] && key === 'q') state[scope].page = 1;
