@@ -12,7 +12,7 @@
 
   function freshUpload() {
     return {
-      step: 1, skills: [], skillQuery: '', level: '', tokens: '', prompt: '', video: null,
+      step: 1, skills: [], skillQuery: '', level: '', tokens: '', prompt: '', video: null, project: null,
       complete: '', editable: '', fidelity: '', quality: '', runsAtLevel: null, uploaded: todayIso(), errors: {}, touched: {},
       runId: null, compareId: null, liked: '', change: '', suggested: false, editingPrompt: false, improved: '',
       newSkillDescs: {} // optional one-line descriptions for skills added in this upload
@@ -755,7 +755,8 @@
         ['Level', u.level],
         ['Token cost', Number.isNaN(tok) ? '' : tok.toLocaleString('en-US') + ' tokens'],
         ['Prompt', u.prompt.trim() ? 'Uploaded' : ''],
-        ['Video', u.video ? 'Uploaded' : '']
+        ['Video', u.video ? 'Uploaded' : ''],
+        ['AE project', u.project ? 'Uploaded' : '']
       ],
       [
         ['Complete', u.complete],
@@ -806,6 +807,17 @@
           <button type="button" class="close-btn" data-action="up-remove-video" aria-label="Remove video">${ic('x', 16)}</button>
         </div>`
       : `<div class="dropzone" role="button" tabindex="0" data-action="up-browse" id="dropzone" aria-label="Upload test run video, MP4 or MOV"><span class="dz-icon">${ic('upload', 20)}</span><span class="dz-title">Drag &amp; drop your test run video</span><span class="dz-sub">or <b>click to browse</b> · MP4 or MOV</span></div>`;
+    // After Effects project (optional). Kept in the form for now; it is not saved with the run until the database has a place for it.
+    const proj = u.project;
+    const projectField = proj
+      ? `<div class="video-file project-file" id="projectzone">
+          <span class="pf-icon">${ic('file', 18)}</span>
+          <div class="vf-meta"><p class="vf-name">${esc(proj.name)}</p><p class="vf-sub">${fmtBytes(proj.size)}</p></div>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary btn-sm" data-action="up-browse-project">Replace</button>
+          <button type="button" class="close-btn" data-action="up-remove-project" aria-label="Remove After Effects project">${ic('x', 16)}</button>
+        </div>`
+      : `<div class="dropzone" role="button" tabindex="0" data-action="up-browse-project" id="projectzone" aria-label="Upload After Effects project, AEP or ZIP"><span class="dz-icon">${ic('upload', 20)}</span><span class="dz-title">Drag &amp; drop your After Effects project</span><span class="dz-sub">or <b>click to browse</b> · AEP or ZIP</span></div>`;
     return uploadHeader('Upload test run') + `<form class="upload-body" id="upload-form" novalidate>
       <div class="col" style="gap:24px">
         <section class="card form-card" aria-labelledby="rd-title">
@@ -827,13 +839,15 @@
           </div>
           <div class="field-row">
             <div class="field"><div class="label-row"><span class="field-label" id="lvl-label">Level</span>${infoTip('lvl-tip', 'Level', FIELD_TIPS.Level, true)}</div>${segmented('Level', 'lvl-label', 'up-level', D.levels, u.level)}</div>
-            <div class="field"><label class="field-label" for="up-tokens">Token cost</label>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-tokens">Token cost</label><span class="tag tag-grey tag-strong">Optional</span></div>
               <div class="input-affix"><input class="input" id="up-tokens" data-bind="upload.tokens" value="${esc(u.tokens)}" inputmode="numeric" placeholder="e.g. 48,000" autocomplete="off"><span class="affix">tokens</span></div></div>
           </div>
           <div class="field"><label class="field-label" for="up-prompt">Original prompt</label>
             <textarea class="textarea" id="up-prompt" data-bind="upload.prompt" placeholder="Paste the exact prompt you used to generate this run…">${esc(u.prompt)}</textarea></div>
           <div class="field"><span class="field-label">Test run video</span>
             ${videoField}${fieldError(err.video)}</div>
+          <div class="field"><div class="label-row"><span class="field-label">After Effects project</span><span class="tag tag-grey tag-strong">Optional</span></div>
+            ${projectField}</div>
         </section>
         <section class="card form-card" aria-labelledby="br-title">
           <div class="card-header"><h2 class="card-title" id="br-title">Benchmark results</h2></div>
@@ -890,6 +904,7 @@
           <dt>Skill(s)</dt><dd class="tag-row skill-fit" data-fit-skills>${u.skills.map(s => tag(s, 'grey')).join('')}<span class="tip-wrap more-wrap" hidden><span class="tag tag-grey tag-more" tabindex="0" aria-describedby="tip-rv-more"></span><span class="tooltip" role="tooltip" id="tip-rv-more"></span></span></dd>
           <dt>Level</dt><dd>${levelTag(u.level)}</dd><dd></dd>
           <dt>Token cost</dt><dd>${tokensLabel(u)} tokens</dd><dd></dd>
+          <dt>AE project</dt><dd class="file-name-cell" title="${esc(u.project ? u.project.name : '')}">${u.project ? esc(u.project.name) : '<span class="muted">None added</span>'}</dd><dd></dd>
           <dt>Runs at level</dt><dd>${esc(runsAtLevelValue(u))}</dd><dd class="auto">${runsAtLevelEdited(u) ? 'Edited' : 'Automatic'}</dd>
           <dt>Uploaded</dt><dd>${esc(uploadedLabel(u))}</dd><dd class="auto">${u.uploaded === todayIso() ? 'Automatic' : 'Edited'}</dd>
         </dl>
@@ -1915,6 +1930,8 @@
       case 'up-level': u.level = val; u.touched.level = true; render(); break;
       case 'up-browse': $('#file-video').click(); break;
       case 'up-remove-video': releaseVideo(u); u.video = null; render(); { const d = $('#dropzone'); d && d.focus(); } break;
+      case 'up-browse-project': $('#file-project').click(); break;
+      case 'up-remove-project': u.project = null; render(); { const d = $('#projectzone'); d && d.focus(); } break;
       case 'open-date': {
         const input = $('#up-uploaded');
         if (input && e.target !== input && input.showPicker) { try { input.showPicker(); } catch (err) { input.focus(); } }
@@ -2072,6 +2089,7 @@
       return;
     }
     if (t.id === 'dropzone' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('#file-video').click(); return; }
+    if (t.id === 'projectzone' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('#file-project').click(); return; }
     // Arrow navigation within open menus
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && t.closest && t.closest('.menu')) {
       e.preventDefault();
@@ -2120,6 +2138,12 @@
   // The chosen file stays playable (Review & upload) until it is replaced,
   // removed, or the upload is finished or discarded.
   function releaseVideo(u) { if (u && u.video && u.video.url) URL.revokeObjectURL(u.video.url); }
+  function setProject(file) {
+    if (!file) return;
+    if (!/\.(aep|zip)$/i.test(file.name)) { toast('Upload an After Effects project (.aep) or a .zip of it.'); return; }
+    state.upload.project = { name: file.name, size: file.size, file }; render();
+  }
+
   function setVideo(file) {
     if (!file) return;
     const extension = videoExtension(file);
@@ -2171,19 +2195,20 @@
   }
 
   $('#file-video').addEventListener('change', e => { setVideo(e.target.files[0]); e.target.value = ''; });
+  $('#file-project').addEventListener('change', e => { setProject(e.target.files[0]); e.target.value = ''; });
   document.addEventListener('dragover', e => {
-    const dz = e.target.closest && e.target.closest('#dropzone');
+    const dz = e.target.closest && e.target.closest('#dropzone, #projectzone');
     if (dz) { e.preventDefault(); dz.classList.add('is-drag'); }
   });
   document.addEventListener('dragleave', e => {
-    const dz = e.target.closest && e.target.closest('#dropzone');
+    const dz = e.target.closest && e.target.closest('#dropzone, #projectzone');
     if (dz && !dz.contains(e.relatedTarget)) dz.classList.remove('is-drag');
   });
   document.addEventListener('drop', e => {
-    const dz = e.target.closest && e.target.closest('#dropzone');
+    const dz = e.target.closest && e.target.closest('#dropzone, #projectzone');
     if (!dz) return;
     e.preventDefault(); dz.classList.remove('is-drag');
-    setVideo(e.dataTransfer.files[0]);
+    (dz.id === 'projectzone' ? setProject : setVideo)(e.dataTransfer.files[0]);
   });
 
   // While a video plays, moving the cursor over the frame brings the play/pause
