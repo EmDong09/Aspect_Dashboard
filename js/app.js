@@ -4,7 +4,7 @@
   'use strict';
 
   const D = window.ASPECT_DATA;
-  const PAGE_SIZE = 12;
+  const TABLE_PAGE_SIZE = 20; // per page on All runs and Evaluating skills, and the default on Video archive and Recently deleted
   const MAX_PER_PAGE = 60;
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -27,10 +27,10 @@
     authLoading: false,
     overview: { range: 'Week' },
     runsView: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1 },
-    archive: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: PAGE_SIZE },
-    deleted: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: PAGE_SIZE },
+    archive: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: TABLE_PAGE_SIZE },
+    deleted: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: TABLE_PAGE_SIZE },
     skillsEdit: null,
-    skillsView: { q: '' },
+    skillsView: { q: '', page: 1 },
     upload: freshUpload(),
     openMenu: null,
     confirm: null,
@@ -390,10 +390,10 @@
   function viewRuns() {
     const v = state.runsView;
     const list = filteredRuns();
-    const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+    const pages = Math.max(1, Math.ceil(list.length / TABLE_PAGE_SIZE));
     if (v.page > pages) v.page = pages;
-    const start = (v.page - 1) * PAGE_SIZE;
-    const rows = list.slice(start, start + PAGE_SIZE);
+    const start = (v.page - 1) * TABLE_PAGE_SIZE;
+    const rows = list.slice(start, start + TABLE_PAGE_SIZE);
     const id = state.route.id;
     return `<header class="page-header">
         <div class="title-stack"><a class="back-link" href="#/overview">${ic('arrowL', 14)} Back</a><h1 class="page-title">All runs</h1></div>
@@ -412,7 +412,7 @@
           <tbody>${rows.length ? rows.map(r => `<tr class="clickable ${r.id === id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r, '#/runs/' + r.id)}</tr>`).join('')
             : `<tr><td colspan="9" class="muted" style="text-align:center;height:120px">No runs match these filters.</td></tr>`}</tbody>
         </table></div>
-        <div class="table-footer"><span class="count">Showing ${list.length ? start + 1 : 0}–${start + rows.length} of ${list.length} runs</span><span class="spacer"></span>${pagination('runsView', v.page, pages)}</div>
+        <div class="table-footer"><span class="count">Showing ${list.length ? start + 1 : 0}–${start + rows.length} of ${list.length} run${list.length === 1 ? '' : 's'}</span><span class="spacer"></span>${pagination('runsView', v.page, pages)}</div>
       </section>`;
   }
 
@@ -528,7 +528,7 @@
   function videoGridFooter(scope, total, start, shown, pages) {
     const v = state[scope];
     return `<div class="table-footer" style="border:0;padding:0">
-        <span class="count">Showing ${total ? start + 1 : 0}–${start + shown} of ${total} videos</span><span class="spacer"></span>
+        <span class="count">Showing ${total ? start + 1 : 0}–${start + shown} of ${total} video${total === 1 ? '' : 's'}</span><span class="spacer"></span>
         <label class="per-page" for="${scope}-per-page">Per page <input class="per-page-input" id="${scope}-per-page" data-scope="${scope}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" value="${v.perPage}" role="spinbutton" aria-valuemin="1" aria-valuemax="${MAX_PER_PAGE}" aria-valuenow="${v.perPage}" aria-label="Videos per page" title="Type 1–${MAX_PER_PAGE}, or use the arrow keys"></label>
         ${pagination(scope, v.page, pages)}
       </div>`;
@@ -574,21 +574,35 @@
     const head = editing
       ? ['Skill', 'Tier', 'Tests covering', 'Levels covered', 'Best quality', 'Avg cost / run', 'Last run']
       : ['Skill', 'Tests covering', 'Levels covered', 'Best quality', 'Avg cost / run', 'Last run'];
-    let body;
+    let body, total, start = 0, onPage = 0, pages = 1;
+    const sv = state.skillsView;
+    // 20 skills per page; returns the slice for the current page.
+    const paginate = list => {
+      total = list.length;
+      pages = Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE));
+      if (sv.page > pages) sv.page = pages;
+      start = (sv.page - 1) * TABLE_PAGE_SIZE;
+      const page = list.slice(start, start + TABLE_PAGE_SIZE);
+      onPage = page.length;
+      return page;
+    };
     const sq = state.skillsView.q.trim().toLowerCase();
     const noMatch = cols => `<tr><td colspan="${cols}" class="empty-row">No skills match “${esc(state.skillsView.q.trim())}”. <button type="button" class="link-btn" data-action="clear-skills-search">Clear search</button></td></tr>`;
     if (!editing) {
       const shown = state.skills.filter(s => !sq || s.name.toLowerCase().includes(sq) || (s.desc || '').toLowerCase().includes(sq));
-      body = shown.length ? shown.map(s => `<tr>
+      body = shown.length ? paginate(shown).map(s => `<tr>
         <td><div class="skill-cell"><b>${esc(padSkillNumber(s.name))}</b><span class="desc">${esc(s.desc || '')}</span></div></td>
         <td>${esc(s.tests)}</td><td><div class="tag-row">${s.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div></td>
         <td>${esc(s.best)}</td><td>${esc(s.cost)}</td><td class="muted">${esc(s.last)}</td></tr>`).join('')
-        : noMatch(6);
+        : (paginate(shown), noMatch(6));
     } else {
       // The search filters the editable rows too (by current or original name, or description).
       // Rows it hides keep their edits and are still saved; new rows always stay in view.
       const matches = row => !sq || !row.skill || [row.name, row.orig, row.desc].some(x => (x || '').toLowerCase().includes(sq));
+      // Existing skills are paged 20 at a time; rows added with "Add skill" always stay in view.
+      const onThisPage = new Set(paginate(state.skillsEdit.rows.map((row, i) => i).filter(i => state.skillsEdit.rows[i].skill && matches(state.skillsEdit.rows[i]))));
       body = state.skillsEdit.rows.map((row, i) => {
+        if (row.skill && !onThisPage.has(i)) return '';
         if (!matches(row)) return '';
         if (row.removed) {
           return `<tr class="is-removed"><td><span class="struck">${esc(padSkillNumber(row.orig))}</span></td><td>${esc(row.skillType)}</td><td>${esc(row.skill.tests)}</td>
@@ -619,6 +633,7 @@
         <div class="table-scroll"><table class="table skills-table ${editing ? '' : 'with-desc'}">
           <thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join('')}${editing ? '<th><span class="visually-hidden">Remove</span></th>' : ''}</tr></thead>
           <tbody>${editing ? `<tr class="add-skill-row"><td colspan="${head.length + 1}"><button type="button" class="link-btn" data-action="add-skill" ${state.skillsSaving ? 'disabled' : ''}>${ic('plus', 14)} Add skill</button></td></tr>` : ''}${body}</tbody></table></div>
+        <div class="table-footer"><span class="count">Showing ${total ? start + 1 : 0}–${start + onPage} of ${total} skill${total === 1 ? '' : 's'}</span><span class="spacer"></span>${pagination('skillsView', sv.page, pages)}</div>
       </section>`;
   }
 
