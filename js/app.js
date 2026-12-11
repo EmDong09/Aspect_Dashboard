@@ -102,6 +102,8 @@
   const LEVEL_COLOR = { Single: 'blue', Combined: 'pink', Storyboard: 'orange' };
   const tag = (label, color, extra = '') => `<span class="tag tag-${color}" ${extra}>${esc(label)}</span>`;
   const levelTag = l => tag(l, LEVEL_COLOR[l] || 'grey');
+  // Skills page shows a skill's leading number as three digits ("01 Mask Reveal" -> "001 Mask Reveal"); the stored name is unchanged.
+  const padSkillNumber = name => String(name || '').replace(/^(\d{1,2})(?=\s)/, m => m.padStart(3, '0'));
   const passTag = v => tag(v, v === 'Pass' || v === 'Yes' ? 'green' : v === 'Fail' || v === 'No' ? 'red' : 'grey');
   const bestTag = () => tag('Best', 'green');
   // Table cells show Complete and Editable as a ✓/✗ pill in the same green/red
@@ -578,7 +580,7 @@
     if (!editing) {
       const shown = state.skills.filter(s => !sq || s.name.toLowerCase().includes(sq) || (s.desc || '').toLowerCase().includes(sq));
       body = shown.length ? shown.map(s => `<tr>
-        <td><div class="skill-cell"><b>${esc(s.name)}</b><span class="desc">${esc(s.desc || '')}</span></div></td>
+        <td><div class="skill-cell"><b>${esc(padSkillNumber(s.name))}</b><span class="desc">${esc(s.desc || '')}</span></div></td>
         <td>${esc(s.tests)}</td><td><div class="tag-row">${s.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div></td>
         <td>${esc(s.best)}</td><td>${esc(s.cost)}</td><td class="muted">${esc(s.last)}</td></tr>`).join('')
         : noMatch(6);
@@ -589,7 +591,7 @@
       body = state.skillsEdit.rows.map((row, i) => {
         if (!matches(row)) return '';
         if (row.removed) {
-          return `<tr class="is-removed"><td><span class="struck">${esc(row.orig)}</span></td><td>${esc(row.skillType)}</td><td>${esc(row.skill.tests)}</td>
+          return `<tr class="is-removed"><td><span class="struck">${esc(padSkillNumber(row.orig))}</span></td><td>${esc(row.skillType)}</td><td>${esc(row.skill.tests)}</td>
             <td><div class="tag-row">${row.skill.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div></td><td>${esc(row.skill.best)}</td><td>${esc(row.skill.cost)}</td><td>${esc(row.skill.last)}</td>
             <td style="text-align:right"><button type="button" class="link-btn" data-action="undo-remove" data-index="${i}">Undo</button></td></tr>`;
         }
@@ -1207,7 +1209,7 @@
       const costs = related.map(run => run.cost === '—' ? NaN : Number(run.cost.replace('$', ''))).filter(Number.isFinite);
       const latest = related.reduce((a, run) => (!a || run.date > a.date ? run : a), null);
       Object.assign(skill, {
-        tests: String(related.length),
+        tests: String(related.length).padStart(3, '0'), // shown as 001, 011, 123
         levels: Array.from(new Set(related.map(run => run.level))),
         best: qualities.length ? `${Math.max(...qualities).toFixed(1)} / 5` : '—',
         cost: costs.length ? `$${(costs.reduce((a, b) => a + b, 0) / costs.length).toFixed(2)}` : '—',
@@ -1611,7 +1613,7 @@
       for (const name of u.skills) {
         if (state.skills.some(skill => skill.name === name)) continue;
         const desc = (u.newSkillDescs[name] || '').trim();
-        const skill = { id: crypto.randomUUID(), name, skillType: 'Technique', desc, status: 'draft', tests: '0', levels: [], best: '—', cost: '—', last: '—' };
+        const skill = { id: crypto.randomUUID(), name, skillType: 'Technique', desc, status: 'draft', tests: '000', levels: [], best: '—', cost: '—', last: '—' };
         createdSkillIds.push(skill.id);
         await window.ASPECT_SUPABASE.request('rest/v1/skills', {
           method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
