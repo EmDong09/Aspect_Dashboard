@@ -1066,6 +1066,9 @@
         <dt>Skills</dt><dd>${r.skills.map(s => tag(s, 'grey')).join('')}</dd>
         <dt>Level</dt><dd>${levelTag(r.level)}${r.best ? bestTag() : ''}</dd>
         <dt>Token cost</dt><dd>${esc(r.tokens)}${archive && r.tokens !== '—' ? ' tokens' : ''}${archive && r.cost && r.cost !== '—' ? ' · ' + esc(r.cost) : ''}</dd>
+        <dt>AE project</dt><dd>${r.projectKey
+          ? `<button type="button" class="link-btn project-link" data-action="download-project" data-id="${esc(r.id)}" title="Download ${esc(r.projectName || 'After Effects project')}">${ic('download', 14)}<span>${esc(r.projectName || 'After Effects project')}</span></button>`
+          : '<span class="muted">None added</span>'}</dd>
       </dl>`;
     const benchGrid = `<div class="bench-grid">
         <div class="bench"><p class="k">Completion</p><p class="v">${esc(r.complete)}</p></div>
@@ -1078,7 +1081,7 @@
     const drops = notes.map(([label, text, extra]) => `<details class="note-drop"><summary><span>${label}</span>${ic('chevD', 16)}</summary>
         <div class="note-body"><div class="prompt-scroll note-text" tabindex="0" aria-label="${label}">${esc(text)}</div>${extra}</div></details>`).join('');
     const actions = `<div class="modal-actions">
-        ${r.videoUrl ? `<a class="btn btn-secondary" href="${esc(videoDownloadUrl(r.videoUrl, r.file))}" download="${esc(r.file)}" rel="noreferrer">Download</a>` : `<button type="button" class="btn btn-secondary" disabled>Video unavailable</button>`}
+        ${r.videoUrl ? `<a class="btn btn-secondary" href="${esc(videoDownloadUrl(r.videoUrl, r.file))}" download="${esc(r.file)}" rel="noreferrer">Download video</a>` : `<button type="button" class="btn btn-secondary" disabled>Video unavailable</button>`}
         ${archive ? `<button type="button" class="btn btn-danger-outline" data-action="delete-run" data-id="${r.id}">${ic('trash', 16)} Delete</button>` : `<a class="btn btn-primary" href="#/archive/${r.id}">Open in archive</a>`}
       </div>`;
     let content;
@@ -1295,7 +1298,10 @@
         change: row.change_feedback || '',
         deleted: Boolean(deletedAt),
         daysLeft: deletedAt ? Math.max(0, Math.ceil((deletedAt.getTime() + 30 * 86400000 - Date.now()) / 86400000)) : null,
-        storageKey: row.video_storage_key
+        storageKey: row.video_storage_key,
+        // After Effects project (.aep or .zip); empty until the database stores one for the run.
+        projectKey: row.project_storage_key || null,
+        projectName: row.project_file_name || null
       };
     });
     recountRunsAtLevel(runs);
@@ -1863,6 +1869,14 @@
         break;
       }
       case 'download': toast('Sample run: there is no video file to download yet.'); break;
+      case 'download-project': {
+        const r = state.runs.find(x => x.id === el.dataset.id);
+        if (!r || !r.projectKey) break;
+        window.ASPECT_SUPABASE.signedVideoUrl(r.projectKey)
+          .then(url => { window.location.href = videoDownloadUrl(url, r.projectName || ''); })
+          .catch(() => toast('Couldn’t get the After Effects project. Try again.'));
+        break;
+      }
       case 'delete-run': {
         const r = findRun(el.dataset.id);
         askConfirm({ title: 'Delete this test run?', body: 'If not restored within 30 days, this run will be permanently deleted along with its benchmark results and feedback.', ok: 'Delete',
