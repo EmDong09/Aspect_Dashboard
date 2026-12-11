@@ -311,10 +311,10 @@
   const FIELD_TIPS = {
     Level: '<span><b>Single:</b> Testing one skill in isolation, with no storyboard.</span><span><b>Combined:</b> Testing multiple skills simultaneously, with no storyboard.</span><span><b>Storyboard:</b> Testing skills within the context of a provided storyboard.</span>',
     Complete: 'Did the run do everything the prompt asked?',
-    Editable: 'Are text, timing and layers adjustable in AE?',
+    Editable: 'Are text, timing and layers adjustable in After Effects?',
     Fidelity: 'Share of requested properties visible in the render.',
     Quality: 'Score from your local quality check.',
-    'Runs at level': 'Total runs for this skill set and level, including this one.'
+    'Runs at level': 'Total runs for this skill set and level.'
   };
   const RUN_HEAD = ['Test name', 'Level', 'Runs at level', 'Complete', 'Fidelity', 'Editable', 'Quality', 'Token cost', 'Uploaded'];
 
