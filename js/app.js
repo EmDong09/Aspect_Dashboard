@@ -316,6 +316,11 @@
     Quality: 'Score from your local quality check.',
     'Runs at level': 'Total runs for this skill set and level.'
   };
+  // Run table header cell: the column name; when the column has a definition, hovering or
+  // focusing the name underlines it and shows the definition (adds no width).
+  const runHeadCell = (h, scope) => FIELD_TIPS[h]
+    ? `<th scope="col"><span class="tip-wrap th-tip"><span class="th-label" tabindex="0" aria-describedby="th-${scope}-${h.toLowerCase().replace(/ /g, '-')}">${h}</span><span class="tooltip${h === 'Level' ? ' tooltip-wide' : ''}" role="tooltip" id="th-${scope}-${h.toLowerCase().replace(/ /g, '-')}">${FIELD_TIPS[h].startsWith('<') ? FIELD_TIPS[h] : `<span>${FIELD_TIPS[h]}</span>`}</span></span></th>`
+    : `<th scope="col">${h}</th>`;
   const RUN_HEAD = ['Test name', 'Level', 'Runs at level', 'Complete', 'Fidelity', 'Editable', 'Quality', 'Token cost', 'Uploaded'];
 
   /* ---------------------------------------------------------------- views */
@@ -347,7 +352,7 @@
         <div class="table-card-header"><h2 class="card-title display-title" id="recent-title">Most recent runs</h2><span class="spacer"></span>
           <a class="link-btn" href="#/runs">View all runs ${ic('arrow', 14)}</a></div>
         <div class="table-scroll"><table class="table table-runs">
-          <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
+          <thead><tr>${RUN_HEAD.map(h => runHeadCell(h, 'ov')).join('')}</tr></thead>
           <tbody>${recent.length ? recent.map(r => `<tr class="clickable ${r.id === state.route.id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r, '#/overview/' + r.id)}</tr>`).join('') : '<tr><td colspan="9" class="muted">No test runs in this time range yet.</td></tr>'}</tbody>
         </table></div>
       </section>`;
@@ -401,7 +406,7 @@
       </div>
       <section class="card table-card" aria-label="Runs">
         <div class="table-scroll"><table class="table table-runs">
-          <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
+          <thead><tr>${RUN_HEAD.map(h => runHeadCell(h, 'runs')).join('')}</tr></thead>
           <tbody>${rows.length ? rows.map(r => `<tr class="clickable ${r.id === id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r, '#/runs/' + r.id)}</tr>`).join('')
             : `<tr><td colspan="9" class="muted" style="text-align:center;height:120px">No runs match these filters.</td></tr>`}</tbody>
         </table></div>
@@ -1923,6 +1928,18 @@
 
   /* --------------------------------------------------------------- events */
 
+  // Table-header tips: pin the tooltip to the viewport under the column name, so the
+  // table's sideways-scroll box can't cut it off when there are only a few rows.
+  const placeHeadTip = e => {
+    const wrap = e.target.closest && e.target.closest('.th-tip');
+    if (!wrap) return;
+    const btn = wrap.querySelector('.th-label').getBoundingClientRect(), tip = wrap.querySelector('.tooltip');
+    tip.style.position = 'fixed';
+    tip.style.left = Math.max(8, Math.min(btn.left - 12, window.innerWidth - tip.offsetWidth - 8)) + 'px';
+    tip.style.top = (btn.bottom + 10) + 'px';
+  };
+  document.addEventListener('mouseover', placeHeadTip);
+  document.addEventListener('focusin', placeHeadTip);
   document.addEventListener('click', e => {
     if (state.openMenu && !e.target.closest('.dd-wrap')) { state.openMenu = null; render(); }
     const el = e.target.closest('[data-action]');

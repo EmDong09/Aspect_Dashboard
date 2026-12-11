@@ -400,6 +400,13 @@ button.play-btn:hover { transform: scale(1.06); }
 .info-tip .tooltip { left: -12px; transform: translate(0, 4px); }
 .info-tip .tooltip::after { left: 22px; }
 .info-tip:hover .tooltip, .info-tip:focus-within .tooltip { transform: translate(0, 0); }
+/* Table headers: hovering or focusing a column name underlines it and shows its definition; the tip opens below */
+.th-tip .th-label { cursor: help; text-decoration: underline dotted transparent; text-decoration-thickness: 1px; text-underline-offset: 4px; border-radius: 4px; transition: color .12s, text-decoration-color .12s; }
+.th-tip:hover .th-label, .th-tip .th-label:focus-visible { color: var(--text-primary); text-decoration-color: var(--text-primary); } /* underline only while hovered or focused */
+.th-tip .th-label:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+.th-tip .tooltip { top: calc(100% + 10px); bottom: auto; transform: translate(0, -4px); font-weight: 400; text-transform: none; letter-spacing: normal; }
+.th-tip:hover .tooltip, .th-tip:focus-within .tooltip { transform: translate(0, 0); }
+.th-tip .tooltip::after { left: 22px; top: auto; bottom: 100%; border-top-color: transparent; border-bottom: 7px solid var(--bg-sidebar); border-top: 0; }
 .tooltip span b { font-size: inherit; }
 .info-btn { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin: -3px 0; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text-muted); cursor: help; }
 .info-btn:hover, .info-btn:focus-visible { color: var(--text-primary); }
