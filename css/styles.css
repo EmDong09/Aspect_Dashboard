@@ -557,6 +557,21 @@ button.play-btn:hover { transform: scale(1.06); }
 .info-grid-auto { grid-template-columns: 110px 1fr auto; }
 .info-grid-auto .auto { font-size: 13px; color: var(--text-muted); }
 .bench-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.review-split .info-grid { margin: 0; }
+/* Review & upload: video and the prompt/feedback dropdowns on the left; one card with Run details and Benchmark results on the right */
+.checks-body.review-split { grid-template-columns: minmax(0, 9fr) minmax(0, 5fr); gap: 16px; align-items: start; } /* wider video column: about the card's height on a 1440px screen */
+.review-split .review-left { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.review-split .player-card { border-radius: 12px; overflow: hidden; }
+.review-split .review-notes { padding: 4px 20px; }
+.review-split .review-details { gap: 16px; }
+.review-split .review-subhead { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--border-default); }
+.review-split .review-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* Skill(s) row: one line; skills that don't fit collapse into "+N" */
+.tag-row.skill-fit { flex-wrap: nowrap; min-width: 0; grid-column: span 2; } /* uses the empty "Automatic" column too */
+.tag-row.skill-fit > .tag { flex: none; }
+.tag-row.skill-fit > .tag:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-row.skill-fit > .tag[hidden], .tag-row.skill-fit > .more-wrap[hidden] { display: none; }
+.tag-row.skill-fit > .more-wrap { flex: none; }
 .bench-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
 .bench-card .desc { font-size: 14px; color: var(--text-secondary); }
 .bench-head { display: flex; align-items: center; gap: 12px; }
@@ -766,6 +781,8 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 }
 @media (max-width: 1024px) {
   .upload-body, .checks-body { grid-template-columns: 1fr; }
+  .checks-body.review-split { grid-template-columns: minmax(0, 1fr); }
+  .review-split .info-grid-auto { grid-template-columns: 110px minmax(0, 1fr) auto; }
   .video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .modal { flex-direction: column; overflow-y: auto; }
   .modal-player { flex: none; }

@@ -841,53 +841,42 @@
   function uploadReview(u) {
     const f = fidelityValue(u);
     const q = qualityValue(u);
-    const stars = Math.round(q);
-    return uploadHeader('Review &amp; upload') + `<div class="checks-body">
-      <div class="col">
+    const hasFeedback = u.liked.trim() || u.change.trim();
+    const suggested = u.suggested && u.improved ? u.improved : hasFeedback ? buildSuggestedPrompt(u) : '';
+    const copyBtn = suggested ? '<button type="button" class="link-btn note-copy" data-action="up-copy-prompt">Copy prompt</button>' : '';
+    const notes = [['Original prompt', u.prompt.trim() || 'No prompt added', ''], ['What worked well', u.liked.trim() || '—', ''], ['Areas for improvement', u.change.trim() || '—', ''],
+      ['Suggested prompt', suggested || 'Add feedback to get a suggested prompt.', copyBtn]];
+    const drops = notes.map(([label, text, extra]) => `<details class="note-drop"><summary><span>${label}</span>${ic('chevD', 16)}</summary>
+        <div class="note-body"><div class="prompt-scroll note-text" tabindex="0" aria-label="${label}">${esc(text)}</div>${extra}</div></details>`).join('');
+    return uploadHeader('Review &amp; upload') + `<div class="checks-body review-split">
+      <div class="review-left">
         ${u.video && u.video.url ? realPlayer(u.video) : `<div class="player-card">${videoBlock('up-video', uploadVideoName(u))}${playerBar('up-video', true)}</div>`}
-        <section class="card result-card" aria-labelledby="ri-title">
-          <h2 class="card-title" id="ri-title">Run info</h2>
-          <dl class="info-grid info-grid-auto">
-            <dt>Skill(s)</dt><dd class="tag-row">${u.skills.map(s => tag(s, 'grey')).join('')}</dd><dd></dd>
-            <dt>Level</dt><dd>${levelTag(u.level)}</dd><dd></dd>
-            <dt>Token cost</dt><dd>${tokensLabel(u)} tokens</dd><dd></dd>
-            <dt>Runs at level</dt><dd>${esc(runsAtLevelValue(u))}</dd><dd class="auto">${runsAtLevelEdited(u) ? 'Edited' : 'Automatic'}</dd>
-            <dt>Uploaded</dt><dd>${esc(uploadedLabel(u))}</dd><dd class="auto">${u.uploaded === todayIso() ? 'Automatic' : 'Edited'}</dd>
-          </dl>
-          <div class="divider"></div>
-          <p class="muted" style="font-weight:500">Original prompt</p>
-          <div class="prompt-box">${u.prompt ? esc(u.prompt) : '<span class="muted">No prompt added</span>'}</div>
-        </section>
+        <section class="card review-notes" aria-label="Prompt and feedback">${drops}</section>
       </div>
-      <div class="col">
-        <div class="section-head"><h2 class="card-title">Benchmark results</h2></div>
-        <div class="bench-cards">
-          <section class="card bench-card" aria-labelledby="bc-complete">
-            <div class="bench-head"><span class="bench-icon">${ic('target', 18)}</span><h3 id="bc-complete">Complete</h3><span class="spacer"></span>${passTag(u.complete)}</div>
-            <p class="desc">${u.complete === 'Pass' ? 'The run did everything the prompt asked.' : 'The run missed part of what the prompt asked.'}</p>
-          </section>
-          <section class="card bench-card" aria-labelledby="bc-editable">
-            <div class="bench-head"><span class="bench-icon">${ic('layers', 18)}</span><h3 id="bc-editable">Editable</h3><span class="spacer"></span>${passTag(u.editable)}</div>
-            <p class="desc">${u.editable === 'Yes' ? 'Text, timing and layers are adjustable in After Effects.' : 'Text, timing or layers are not adjustable in After Effects.'}</p>
-          </section>
-          <section class="card bench-card" aria-labelledby="bc-fidelity">
-            <div class="bench-head"><span class="bench-icon">${ic('eye', 18)}</span><h3 id="bc-fidelity">Fidelity</h3></div>
-            <p class="bench-value">${f}%</p>
-            <p class="desc">Share of requested properties visible in the render.</p>
-            <div class="meter" role="img" aria-label="Fidelity ${f}%"><span style="width:${Math.min(100, Math.max(0, f))}%"></span></div>
-          </section>
-          <section class="card bench-card" aria-labelledby="bc-quality">
-            <div class="bench-head"><span class="bench-icon">${ic('starOutline', 18)}</span><h3 id="bc-quality">Quality</h3></div>
-            <p class="bench-value">${q} / 5</p>
-            <p class="desc">Score from your local quality check.</p>
-            <span class="stars" role="img" aria-label="${stars} of 5 stars">${Array.from({ length: 5 }, (_, i) => ic(i < stars ? 'star' : 'starOutline', 18)).join('')}</span>
-          </section>
-        </div>
-        <div class="actions-right">
-          <button type="button" class="btn btn-secondary" data-action="up-goto" data-value="2" ${u.saving ? 'disabled' : ''}>Back</button>
-          <button type="button" class="btn btn-primary${u.saving ? ' is-busy' : ''}" data-action="up-upload" ${u.saving ? 'disabled aria-busy="true"' : ''}>${u.saving ? `<span class="btn-spinner" aria-hidden="true"></span>Uploading video…` : 'Upload run'}</button>
-        </div>
-      </div></div>`;
+      <div class="review-right">
+      <section class="card result-card review-details" aria-labelledby="ri-title">
+        <div class="bench-head"><h3 id="ri-title">Run details</h3></div>
+        <dl class="info-grid info-grid-auto">
+          <dt>Skill(s)</dt><dd class="tag-row skill-fit" data-fit-skills>${u.skills.map(s => tag(s, 'grey')).join('')}<span class="tip-wrap more-wrap" hidden><span class="tag tag-grey tag-more" tabindex="0" aria-describedby="tip-rv-more"></span><span class="tooltip" role="tooltip" id="tip-rv-more"></span></span></dd>
+          <dt>Level</dt><dd>${levelTag(u.level)}</dd><dd></dd>
+          <dt>Token cost</dt><dd>${tokensLabel(u)} tokens</dd><dd></dd>
+          <dt>Runs at level</dt><dd>${esc(runsAtLevelValue(u))}</dd><dd class="auto">${runsAtLevelEdited(u) ? 'Edited' : 'Automatic'}</dd>
+          <dt>Uploaded</dt><dd>${esc(uploadedLabel(u))}</dd><dd class="auto">${u.uploaded === todayIso() ? 'Automatic' : 'Edited'}</dd>
+        </dl>
+        <div class="bench-head review-subhead"><h3 id="br-title">Benchmark results</h3></div>
+        <dl class="info-grid" aria-labelledby="br-title">
+          <dt>Complete</dt><dd>${passTag(u.complete)}</dd>
+          <dt>Editable</dt><dd>${passTag(u.editable)}</dd>
+          <dt>Fidelity</dt><dd>${esc(f + '%')}</dd>
+          <dt>Quality</dt><dd>${esc(q + ' / 5')}</dd>
+        </dl>
+      </section>
+      <div class="actions-right review-actions">
+        <button type="button" class="btn btn-secondary" data-action="up-goto" data-value="2" ${u.saving ? 'disabled' : ''}>Back</button>
+        <button type="button" class="btn btn-primary${u.saving ? ' is-busy' : ''}" data-action="up-upload" ${u.saving ? 'disabled aria-busy="true"' : ''}>${u.saving ? `<span class="btn-spinner" aria-hidden="true"></span>Uploading video…` : 'Upload run'}</button>
+      </div>
+      </div>
+    </div>`;
   }
 
   // Comparison: play the real videos (the new run's signed URL, or the local file it was uploaded from).
@@ -1138,7 +1127,32 @@
     const signOut = $('#sign-out');
     if (signOut) signOut.hidden = false;
     balanceSkillsTable();
+    fitSkillRows();
     renderModal();
+  }
+
+  // Skill rows that must stay one line: show as many skills as fit, then "+N"
+  // (hover or focus lists the rest). Re-measured after each render and on resize.
+  function fitSkillRows() {
+    document.querySelectorAll('[data-fit-skills]').forEach(row => {
+      const tags = [...row.querySelectorAll(':scope > .tag')];
+      const more = row.querySelector('.more-wrap');
+      tags.forEach(t => { t.hidden = false; });
+      more.hidden = true;
+      const fits = () => row.scrollWidth <= row.clientWidth + 1;
+      if (fits()) return;
+      more.hidden = false;
+      let shown = tags.length;
+      while (shown > 1) {
+        tags[--shown].hidden = true;
+        const rest = tags.slice(shown).map(t => t.textContent);
+        const pill = more.querySelector('.tag-more');
+        pill.textContent = '+' + rest.length;
+        pill.setAttribute('aria-label', `${rest.length} more skill${rest.length === 1 ? '' : 's'}`);
+        more.querySelector('.tooltip').innerHTML = '<b>Also tested</b>' + rest.map(n => `<span>${esc(n)}</span>`).join('');
+        if (fits()) break;
+      }
+    });
   }
 
   // Evaluating skills: size each column to its content, then share the leftover width
@@ -1899,7 +1913,7 @@
       case 'up-edit-prompt': u.editingPrompt = !u.editingPrompt; render(); if (u.editingPrompt) $('#up-improved').focus(); break;
       case 'up-copy-prompt': {
         const fail = () => toast('Could not copy. Select the text and copy it instead.');
-        if (navigator.clipboard) navigator.clipboard.writeText(u.improved).then(() => toast('Improved prompt copied'), fail);
+        if (navigator.clipboard) navigator.clipboard.writeText(u.improved || buildSuggestedPrompt(u)).then(() => toast('Improved prompt copied'), fail);
         else fail();
         break;
       }
@@ -2146,6 +2160,7 @@
   window.addEventListener('hashchange', onRoute);
   window.addEventListener('resize', balanceSkillsTable);
   window.addEventListener('resize', () => alignRunCard());
+  window.addEventListener('resize', fitSkillRows);
   if (!location.hash) history.replaceState(null, '', '#/overview');
   // Stay signed in across a refresh of the same tab (see restoreSession in supabase.js).
   const IDLE_MESSAGE = 'You were signed out after 30 minutes of inactivity.';
