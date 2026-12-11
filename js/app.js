@@ -1077,7 +1077,7 @@
           <div class="bench"><p class="k">Editability</p>${passFail('editable', 'Editability')}</div>
           <div class="bench"><label class="k" for="re-quality">Quality</label><div class="input-affix">${runEditInput(ed, 'quality', 'Quality', 'inputmode="decimal" placeholder="e.g. 4.2"')}<span class="affix">/ 5</span></div>${fieldError(ed.errors.quality)}</div>
         </div>
-        ${area('prompt', 'Original prompt', 4)}${area('liked', 'What worked well', 3)}${area('change', 'Areas for improvement', 3)}
+        ${area('prompt', 'Original prompt', 3)}${area('liked', 'What worked well', 3)}${area('change', 'Areas for improvement', 3)}
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" data-action="run-edit-cancel" ${ed.saving ? 'disabled' : ''}>Cancel</button>
           <button type="button" class="btn btn-primary" data-action="run-edit-save" ${ed.saving ? 'disabled' : ''}>${ed.saving ? 'Saving…' : 'Save changes'}</button>
