@@ -1926,10 +1926,9 @@
             fn: () => { state.confirm = null; finishUpload('Run uploaded'); } });
           break;
         }
-        const dirty = u.step > 1 || u.skills.length || u.prompt || u.video || u.tokens || u.fidelity || u.quality;
         const reset = () => { releaseVideo(u); state.upload = freshUpload(); state.confirm = null; go('#/overview'); };
         askConfirm({ title: 'Discard this test run?',
-          body: dirty ? "The run details, video, benchmark results and feedback you've entered won't be saved." : 'You’ll leave the upload page. Nothing has been entered yet.',
+          body: 'Your progress won’t be saved.',
           ok: 'Discard', icon: 'x', fn: reset });
         break;
       }

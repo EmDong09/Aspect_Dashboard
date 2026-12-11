@@ -767,12 +767,12 @@ textarea.prompt-improved { resize: vertical; min-height: 84px; outline: 0; }
 .bench:has(.segmented, .input) { padding-top: 7px; padding-bottom: 8px; }
 
 .dialog {
-  position: relative; width: 460px; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px;
+  position: relative; width: fit-content; max-width: min(460px, 100%); display: flex; flex-direction: column; align-items: center; gap: 16px;
   padding: 28px; background: #fff; border-radius: 20px; box-shadow: var(--shadow-modal); text-align: center; animation: pop-in .16s ease-out;
 }
 .dialog-icon { width: 46px; height: 46px; border-radius: 999px; background: var(--accent-red-soft); color: var(--accent-red); display: inline-flex; align-items: center; justify-content: center; }
 .dialog-title { font-size: 20px; font-weight: 600; }
-.dialog-body { padding: 10px 16px; border-radius: 10px; background: var(--accent-red-soft); color: var(--accent-red); font-size: 14px; line-height: 1.5; }
+.dialog-body { align-self: stretch; padding: 10px 16px; border-radius: 10px; background: var(--accent-red-soft); color: var(--accent-red); font-size: 14px; line-height: 1.5; }
 .dialog-actions { display: flex; gap: 10px; }
 
 /* ---------- Toast ---------- */
