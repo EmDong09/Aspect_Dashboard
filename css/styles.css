@@ -387,6 +387,8 @@ button.play-btn:hover { transform: scale(1.06); }
 .vcard.has-hover:hover .vcard-hover,
 .vcard.has-hover:focus-within:has(.vcard-open:focus-visible) .vcard-hover { opacity: 1; }
 .vcard .tag-row { position: relative; z-index: 3; }
+/* The Level and Best pills also stay above the hover overlay, like the skills pills (clicks still open the run) */
+.vcard.has-hover .vcard-thumb :is(.tl, .tr) { z-index: 3; pointer-events: none; }
 .vcard.has-hover:has(.tag-row:hover) .vcard-hover { opacity: 0; }
 .row-link-inline { color: inherit; }
 .row-link-inline:hover { text-decoration: underline; }
