@@ -12,8 +12,8 @@
 
   function freshUpload() {
     return {
-      step: 1, skills: [], skillQuery: '', level: 'Single', tokens: '', prompt: '', video: null,
-      complete: 'Pass', editable: 'Yes', fidelity: '', quality: '', runsAtLevel: null, uploaded: todayIso(), errors: {}, touched: {},
+      step: 1, skills: [], skillQuery: '', level: '', tokens: '', prompt: '', video: null,
+      complete: '', editable: '', fidelity: '', quality: '', runsAtLevel: null, uploaded: todayIso(), errors: {}, touched: {},
       runId: null, compareId: null, liked: '', change: '', suggested: false, editingPrompt: false, improved: '',
       newSkillDescs: {} // optional one-line descriptions for skills added in this upload
     };
@@ -693,25 +693,48 @@
     const errors = {};
     if (!u.skills.length) errors.skills = 'Pick at least one skill this run tests.';
     if (!u.video) errors.video = 'Choose an MP4 or MOV output for this test run.';
+    if (!u.complete) errors.complete = 'Pick Pass or Fail.';
+    if (!u.editable) errors.editable = 'Pick Yes or No.';
     const f = fidelityValue(u);
     if (isNaN(f)) errors.fidelity = 'Enter the fidelity score from local testing.';
     else if (f < 0 || f > 100) errors.fidelity = 'Fidelity is a percentage from 0 to 100.';
     const q = qualityValue(u);
     if (isNaN(q)) errors.quality = 'Enter the quality score from local testing.';
     else if (q < 0 || q > 5) errors.quality = 'Quality is a score from 0 to 5.';
-    if (u.runsAtLevel !== null && !/^[1-9]\d*$/.test(u.runsAtLevel.trim())) errors.runsAtLevel = 'Runs at level is a whole number, 1 or more.';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(u.uploaded)) errors.uploaded = 'Pick the upload date.';
-    else if (u.uploaded > todayIso()) errors.uploaded = "The upload date can't be in the future.";
     return errors;
+  }
+
+  // Auto-filled fields (Level, Runs at level, Date uploaded) never show errors: if one
+  // is left blank or invalid, it quietly goes back to its automatic value on Review run.
+  function resetAutoFields(u) {
+    if (!u.level) { u.touched.level = false; syncLevel(u); }
+    if (u.runsAtLevel !== null && !/^[1-9]\d*$/.test(u.runsAtLevel.trim())) u.runsAtLevel = null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(u.uploaded) || u.uploaded > todayIso()) u.uploaded = todayIso();
+  }
+
+  // Until someone picks a Level themselves, it follows the skills: one skill is
+  // Single, two or more is Combined (Storyboard is only ever picked by hand).
+  function syncLevel(u) {
+    if (u.touched.level) return;
+    u.level = !u.skills.length ? '' : u.skills.length === 1 ? 'Single' : 'Combined';
+  }
+
+  // Errors only appear after Review run; each one clears as soon as its field is filled.
+  function clearFixedErrors(u) {
+    if (!u.errors) return;
+    if (u.skills.length) delete u.errors.skills;
+    if (u.video) delete u.errors.video;
   }
 
   function viewUpload() {
     const u = state.upload;
+    syncLevel(u);
+    clearFixedErrors(u);
     return [null, uploadEnter, uploadFeedback, uploadReview, uploadCompare][u.step](u);
   }
 
   function segmented(label, id, action, options, current) {
-    return `<div class="segmented" role="radiogroup" aria-labelledby="${id}" style="align-self:flex-start">
+    return `<div class="choice-group" role="radiogroup" aria-labelledby="${id}">
       ${options.map(o => `<button type="button" role="radio" aria-checked="${current === o}" data-action="${action}" data-value="${o}">${o}</button>`).join('')}
     </div>`;
   }
@@ -719,7 +742,7 @@
 
   // "What gets recorded": each column shows the value entered so far, or
   // "Awaiting response" until there is one. Level, Complete and Editable start
-  // with a default, so they count once the user picks an option. Rows are grouped
+  // empty (Level fills in from the skills picked). Rows are grouped
   // to match the form: Run details first, then Benchmark results.
   function recordedList(u) {
     const inRange = (v, max) => !isNaN(v) && v >= 0 && v <= max;
@@ -727,13 +750,13 @@
     const groups = [
       [
         ['Skill(s)', u.skills.length ? u.skills : ''], // one line per skill
-        ['Level', u.level], // Single is selected by default, so it counts as answered
+        ['Level', u.level],
         ['Token cost', Number.isNaN(tok) ? '' : tok.toLocaleString('en-US') + ' tokens'],
         ['Prompt', u.prompt.trim() ? 'Uploaded' : ''],
         ['Video', u.video ? 'Uploaded' : '']
       ],
       [
-        ['Complete', u.complete], // Pass / Yes are pre-selected, so they count as answered too
+        ['Complete', u.complete],
         ['Editable', u.editable],
         ['Fidelity', inRange(f, 100) ? f + '%' : ''],
         ['Quality', inRange(q, 5) ? q + ' / 5' : ''],
@@ -813,8 +836,8 @@
         <section class="card form-card" aria-labelledby="br-title">
           <div class="card-header"><h2 class="card-title" id="br-title">Benchmark results</h2></div>
           <div class="field-row">
-            <div class="field"><div class="label-row"><span class="field-label" id="cmp-label">Complete</span>${infoTip('cmp-tip', 'Complete', FIELD_TIPS.Complete)}</div>${segmented('Complete', 'cmp-label', 'up-complete', ['Pass', 'Fail'], u.complete)}</div>
-            <div class="field"><div class="label-row"><span class="field-label" id="edit-label">Editable</span>${infoTip('edit-tip', 'Editable', FIELD_TIPS.Editable)}</div>${segmented('Editable', 'edit-label', 'up-editable', ['Yes', 'No'], u.editable)}</div>
+            <div class="field"><div class="label-row"><span class="field-label" id="cmp-label">Complete</span>${infoTip('cmp-tip', 'Complete', FIELD_TIPS.Complete)}</div>${segmented('Complete', 'cmp-label', 'up-complete', ['Pass', 'Fail'], u.complete)}${fieldError(err.complete)}</div>
+            <div class="field"><div class="label-row"><span class="field-label" id="edit-label">Editable</span>${infoTip('edit-tip', 'Editable', FIELD_TIPS.Editable)}</div>${segmented('Editable', 'edit-label', 'up-editable', ['Yes', 'No'], u.editable)}${fieldError(err.editable)}</div>
           </div>
           <div class="field-row">
             <div class="field"><div class="label-row"><label class="field-label" for="up-fidelity">Fidelity</label>${infoTip('fid-hint', 'Fidelity', FIELD_TIPS.Fidelity)}</div>
@@ -826,12 +849,12 @@
           </div>
           <div class="field-row">
             <div class="field"><div class="label-row"><label class="field-label" for="up-runs-at-level">Runs at level</label>${infoTip('ral-tip', 'Runs at level', FIELD_TIPS['Runs at level'])}<span class="tag tag-grey tag-strong">Auto-filled</span></div>
-              <input class="input ${err.runsAtLevel ? 'is-invalid' : ''}" id="up-runs-at-level" data-bind="upload.runsAtLevel" value="${esc(u.runsAtLevel !== null ? u.runsAtLevel : (u.skills.length ? runsAtLevel(u) : ''))}" placeholder="${u.skills.length ? '' : 'Fills in once you pick a skill'}" inputmode="numeric" autocomplete="off" ${err.runsAtLevel ? 'aria-invalid="true"' : ''}>
-              ${fieldError(err.runsAtLevel)}</div>
+              <input class="input" id="up-runs-at-level" data-bind="upload.runsAtLevel" value="${esc(u.runsAtLevel !== null ? u.runsAtLevel : (u.skills.length ? runsAtLevel(u) : ''))}" placeholder="${u.skills.length ? '' : 'Fills in once you pick a skill'}" inputmode="numeric" autocomplete="off">
+              </div>
             <div class="field"><div class="label-row"><label class="field-label" for="up-uploaded">Date uploaded</label><span class="tag tag-grey tag-strong">Auto-filled</span></div>
-              <div class="date-field ${err.uploaded ? 'is-invalid' : ''}" data-action="open-date">${ic('calendar', 16)}<span class="date-text" id="up-uploaded-text">${esc(uploadedText(u))}</span>
-                <input class="date-native" type="date" id="up-uploaded" data-bind="upload.uploaded" value="${esc(u.uploaded)}" max="${todayIso()}" ${err.uploaded ? 'aria-invalid="true"' : ''}></div>
-              ${fieldError(err.uploaded)}</div>
+              <div class="date-field" data-action="open-date">${ic('calendar', 16)}<span class="date-text" id="up-uploaded-text">${esc(uploadedText(u))}</span>
+                <input class="date-native" type="date" id="up-uploaded" data-bind="upload.uploaded" value="${esc(u.uploaded)}" max="${todayIso()}"></div>
+              </div>
           </div>
         </section>
         <div class="form-footer"><button type="submit" class="btn btn-primary">Review run</button></div>
@@ -1539,13 +1562,15 @@
     }
   }
 
+  let quietSkillFocus = false; // set while Review run moves focus to the skills field, so the list stays closed
   function reviewUpload() {
     const u = state.upload;
+    resetAutoFields(u);
     u.errors = validateUpload(u);
     state.openMenu = null;
     const first = Object.keys(u.errors)[0];
     render();
-    if (first) { const el = { skills: '#up-skill-q', video: '#dropzone', fidelity: '#up-fidelity', quality: '#up-quality', runsAtLevel: '#up-runs-at-level', uploaded: '#up-uploaded' }[first]; $(el) && $(el).focus(); return; }
+    if (first) { const el = { skills: '#up-skill-q', video: '#dropzone', complete: '[data-action="up-complete"]', editable: '[data-action="up-editable"]', fidelity: '#up-fidelity', quality: '#up-quality' }[first]; if ($(el)) { quietSkillFocus = true; $(el).focus(); quietSkillFocus = false; } return; }
     u.step = 2; render(); window.scrollTo(0, 0);
   }
 
@@ -1871,7 +1896,9 @@
       }
 
       case 'focus-skill-input':
-        if (e.target === el) { $('#up-skill-q').focus(); if (state.openMenu !== 'up-skills') { state.openMenu = 'up-skills'; render(); } }
+        // Clicking the box or the search field opens the list (the field may already have
+        // focus from Review run, which leaves the list closed so the error stays visible).
+        if (e.target === el || e.target.id === 'up-skill-q') { if (e.target === el) $('#up-skill-q').focus(); if (state.openMenu !== 'up-skills') { state.openMenu = 'up-skills'; render(); $('#up-skill-q').focus(); } }
         break;
       case 'up-toggle-skill':
         u.skills = u.skills.includes(val) ? u.skills.filter(s => s !== val) : u.skills.concat(val);
@@ -1891,8 +1918,8 @@
         if (input && e.target !== input && input.showPicker) { try { input.showPicker(); } catch (err) { input.focus(); } }
         break;
       }
-      case 'up-complete': u.complete = val; u.touched.complete = true; render(); break;
-      case 'up-editable': u.editable = val; u.touched.editable = true; render(); break;
+      case 'up-complete': u.complete = val; u.touched.complete = true; delete u.errors.complete; render(); break;
+      case 'up-editable': u.editable = val; u.touched.editable = true; delete u.errors.editable; render(); break;
       case 'up-cancel': {
         if (u.runId) { // the run (with its feedback) is already uploaded; only the Best pick is skipped
           askConfirm({ title: 'Leave without comparing?', body: 'Your test run and feedback are already uploaded. Best stays as it is for this skill and level.', ok: 'Leave', icon: 'x',
@@ -1990,7 +2017,7 @@
     if (el.dataset.bind) {
       const [scope, key] = el.dataset.bind.split('.');
       state[scope][key] = el.value;
-      if (scope === 'upload' && state.upload.errors[key]) { delete state.upload.errors[key]; el.classList.remove('is-invalid'); }
+      if (scope === 'upload' && state.upload.errors[key]) { delete state.upload.errors[key]; el.classList.remove('is-invalid'); el.removeAttribute('aria-invalid'); const df = el.closest('.date-field'); if (df) df.classList.remove('is-invalid'); const fe = el.closest('.field') && el.closest('.field').querySelector('.field-error'); if (fe) fe.remove(); }
       if (scope === 'upload') refreshRecorded();
       if (el.id === 'up-change') { // Suggest prompt unlocks once there's feedback on what to change
         const b = document.getElementById('up-suggest'), has = !!el.value.trim();
@@ -2085,7 +2112,7 @@
   });
 
   document.addEventListener('focusin', e => {
-    if (e.target.id === 'up-skill-q' && state.openMenu !== 'up-skills') { state.openMenu = 'up-skills'; render(); }
+    if (e.target.id === 'up-skill-q' && !quietSkillFocus && state.openMenu !== 'up-skills') { state.openMenu = 'up-skills'; render(); }
   });
 
   // File inputs and drag & drop for the upload step

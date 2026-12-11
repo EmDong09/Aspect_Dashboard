@@ -183,6 +183,15 @@ p, h1, h2, h3 { margin: 0; }
 .segmented button[aria-pressed="true"], .segmented button[aria-checked="true"] {
   background: #fff; color: var(--text-primary); font-weight: 600;
 }
+/* Upload form choices (Level, Complete, Editable): separate buttons; none is selected until picked */
+.choice-group { display: flex; flex-wrap: wrap; gap: 8px; align-self: flex-start; }
+.choice-group button {
+  padding: 8px 18px; border: 1px solid var(--border-strong); border-radius: 999px; background: #fff;
+  font-size: 14px; font-weight: 500; color: var(--text-primary); transition: background-color .12s, border-color .12s, color .12s;
+}
+.choice-group button:hover { border-color: var(--text-primary); }
+.choice-group button:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+.choice-group button[aria-checked="true"] { background: var(--text-primary); border-color: var(--text-primary); color: #fff; }
 
 /* ---------- KPI ---------- */
 .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
