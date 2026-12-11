@@ -260,6 +260,9 @@ p, h1, h2, h3 { margin: 0; }
 
 /* ---------- Filters / dropdowns ---------- */
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* Buttons in a filter row (Edit skills, Cancel, Save changes) match the 36px search box, so the
+   search sits the same distance under the page title on every page */
+.filters .btn { min-height: 36px; height: 36px; padding-top: 0; padding-bottom: 0; }
 .dd-wrap { position: relative; }
 .dropdown {
   display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px 9px 14px; border-radius: 10px;
