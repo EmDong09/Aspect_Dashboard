@@ -4,7 +4,7 @@
   'use strict';
 
   const D = window.ASPECT_DATA;
-  const PAGE_SIZE = 12;
+  const TABLE_PAGE_SIZE = 20; // per page on All runs and Evaluating skills, and the default on Video archive and Recently deleted
   const MAX_PER_PAGE = 60;
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -12,21 +12,25 @@
 
   function freshUpload() {
     return {
-      step: 1, skills: [], skillQuery: '', level: 'Single', tokens: '', prompt: '', video: null,
-      complete: 'Pass', editable: 'Yes', fidelity: '', quality: '', runsAtLevel: null, uploaded: todayIso(), errors: {}, touched: {},
-      runId: null, compareId: null, liked: '', change: '', suggested: false, editingPrompt: false, improved: D.improvedPrompt
+      step: 1, skills: [], skillQuery: '', level: '', tokens: '', prompt: '', video: null, project: null,
+      complete: '', editable: '', fidelity: '', quality: '', runsAtLevel: null, uploaded: todayIso(), errors: {}, touched: {},
+      runId: null, compareId: null, liked: '', change: '', suggested: false, editingPrompt: false, improved: '',
+      newSkillDescs: {} // optional one-line descriptions for skills added in this upload
     };
   }
 
   const state = {
     runs: D.runs,
     skills: D.skills,
+    authUser: null,
+    authError: '',
+    authLoading: false,
     overview: { range: 'Week' },
     runsView: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1 },
-    archive: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: PAGE_SIZE },
-    deleted: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest' },
+    archive: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: TABLE_PAGE_SIZE },
+    deleted: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: TABLE_PAGE_SIZE },
     skillsEdit: null,
-    skillsView: { q: '' },
+    skillsView: { q: '', page: 1 },
     upload: freshUpload(),
     openMenu: null,
     confirm: null,
@@ -49,11 +53,31 @@
     d.setHours(h, Number(m[2] || 0));
     return d.getTime();
   }
+  function overviewRuns() {
+    const runs = activeRuns();
+    const range = state.overview.range;
+    if (range === 'All') return runs;
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (range === 'Week') start.setDate(start.getDate() - 6); // last 7 days (today and the 6 before), not the calendar week
+    else if (range === 'Month') start.setDate(start.getDate() - 29); // last 30 days
+    else if (range === 'Year') start.setDate(start.getDate() - 364); // last 365 days
+    return runs.filter(run => ts(run) >= start.getTime() && ts(run) <= now.getTime());
+  }
   function todayIso() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function nowTime(at) { const d = at || new Date(); let h = d.getHours(); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + String(d.getMinutes()).padStart(2, '0') + ap; }
   const skillLabel = run => run.skills.join(' + ');
   const activeRuns = () => state.runs.filter(r => !r.deleted);
   const deletedRuns = () => state.runs.filter(r => r.deleted);
+  // Runs at level: how many runs share this exact skill set and level. Runs in
+  // Recently deleted don't count and show "—". Call again whenever runs are
+  // added, deleted, restored or removed so every row stays in step.
+  function recountRunsAtLevel(runs = state.runs) {
+    const keyOf = run => `${run.level}|${run.skillIds.slice().sort().join('|')}`;
+    const counts = new Map();
+    runs.forEach(run => { if (!run.deleted) counts.set(keyOf(run), (counts.get(keyOf(run)) || 0) + 1); });
+    runs.forEach(run => { run.runsAtLevel = run.deleted ? '—' : String(counts.get(keyOf(run)) || 0); });
+  }
   const findRun = id => state.runs.find(r => r.id === id);
   const skillDesc = name => (state.skills.find(s => s.name === name) || {}).desc;
   function allSkillNames() {
@@ -61,10 +85,25 @@
     state.runs.forEach(r => r.skills.forEach(s => set.add(s)));
     return Array.from(set);
   }
+  // New skills typed in the upload flow are shown like the ones in the database:
+  // "kinetic-title" or "kinetic title" becomes "Kinetic Title". Short joining words
+  // stay lowercase ("Build a Storyboard Sequence"). If the name matches an existing
+  // skill (ignoring case, spaces and dashes), that skill is used instead.
+  const SKILL_MINOR_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'in', 'into', 'of', 'on', 'or', 'the', 'to', 'with']);
+  const skillKey = name => name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  function skillDisplayName(raw) {
+    const match = allSkillNames().concat(state.upload.skills).find(n => skillKey(n) === skillKey(raw));
+    if (match) return match;
+    return raw.trim().split(/[\s_-]+/).filter(Boolean).map((w, i) =>
+      i && SKILL_MINOR_WORDS.has(w.toLowerCase()) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  }
+
 
   const LEVEL_COLOR = { Single: 'blue', Combined: 'pink', Storyboard: 'orange' };
   const tag = (label, color, extra = '') => `<span class="tag tag-${color}" ${extra}>${esc(label)}</span>`;
   const levelTag = l => tag(l, LEVEL_COLOR[l] || 'grey');
+  // Skills page shows a skill's leading number as three digits ("01 Mask Reveal" -> "001 Mask Reveal"); the stored name is unchanged.
+  const padSkillNumber = name => String(name || '').replace(/^(\d{1,2})(?=\s)/, m => m.padStart(3, '0'));
   const passTag = v => tag(v, v === 'Pass' || v === 'Yes' ? 'green' : v === 'Fail' || v === 'No' ? 'red' : 'grey');
   const bestTag = () => tag('Best', 'green');
   // Table cells show Complete and Editable as a ✓/✗ pill in the same green/red
@@ -76,12 +115,25 @@
     return `<span class="tag ${ok ? 'tag-green' : 'tag-red'} tag-icon" role="img" aria-label="${text}" title="${text}">${ic(ok ? 'check' : 'x', 14)}</span>`;
   };
   const completeIcon = v => iconPill(v, 'Complete');
+  // Small ⓘ after a field label; hovering or focusing it shows what the field is for.
+  // text is trusted markup (one or more <span> lines); wide gives multi-line tips more room.
+  const infoTip = (id, label, text, wide) => `<span class="tip-wrap info-tip"><button type="button" class="info-btn" aria-label="About ${label}" aria-describedby="${id}">${ic('info', 18)}</button><span class="tooltip${wide ? ' tooltip-wide' : ''}" role="tooltip" id="${id}">${text.startsWith('<') ? text : `<span>${text}</span>`}</span></span>`;
 
   function skillTagWithTip(name, uid) {
     const desc = skillDesc(name);
     const tipId = 'tip-' + uid + '-' + name.replace(/[^a-z0-9]/gi, '');
     return `<span class="tip-wrap"><span class="tag tag-grey" tabindex="0" aria-describedby="${tipId}">${esc(name)}</span>` +
       `<span class="tooltip" role="tooltip" id="${tipId}"><b>${esc(name)}</b><span>${esc(desc || 'No description yet')}</span></span></span>`;
+  }
+
+  // Archive cards: the first skill, then "+N" for the rest (hover or focus lists them), so every card stays one line tall.
+  function skillTagsCapped(skills, uid) {
+    if (skills.length <= 1) return skills.map(s => skillTagWithTip(s, uid)).join('');
+    const rest = skills.slice(1);
+    const tipId = 'tip-' + uid + '-more';
+    return skillTagWithTip(skills[0], uid) +
+      `<span class="tip-wrap more-wrap"><span class="tag tag-grey tag-more" tabindex="0" aria-label="${rest.length} more skill${rest.length === 1 ? '' : 's'}" aria-describedby="${tipId}">+${rest.length}</span>` +
+      `<span class="tooltip" role="tooltip" id="${tipId}"><b>Also tested</b>${rest.map(n => `<span>${esc(n)}</span>`).join('')}</span></span>`;
   }
 
   /* --------------------------------------------------------------- toasts */
@@ -157,7 +209,7 @@
   function realPlayer(v) {
     return `<div class="player-card" data-real-player>
       <div class="video real-video" data-player="real" data-action="real-play">
-        <video src="${v.url}" preload="metadata" playsinline${v.thumb ? ` poster="${v.thumb}"` : ''}></video>
+        <video src="${esc(v.url)}" preload="metadata" playsinline${v.thumb ? ` poster="${esc(v.thumb)}"` : ''}></video>
         <div class="video-overlay">
           <button type="button" class="play-btn" data-action="real-play" aria-label="Play">${ic('play', 18)}</button>
           <span class="filename">${esc(v.name)}</span>
@@ -170,8 +222,8 @@
       </div>
     </div>`;
   }
-  function syncRealPlayer() {
-    const card = document.querySelector('[data-real-player]');
+  // card: the player to update (pages like Comparison show more than one); defaults to the first.
+  function syncRealPlayer(card = document.querySelector('[data-real-player]')) {
     if (!card) return;
     const v = card.querySelector('video');
     const playing = !v.paused && !v.ended;
@@ -244,11 +296,10 @@
     </nav>`;
   }
 
-  // Overview (Figma 01) shows "skill · version" under the test name;
-  // All runs (Figma 01b/01c) shows just the skill.
-  function runRowCells(r, opts = {}) {
-    const sub = opts.version === false ? skillLabel(r) : `${skillLabel(r)} · v${r.version}`;
-    return `<td><div class="skill-cell"><b>${esc(r.file)}</b><small>${esc(sub)}</small></div></td>
+  // Run table rows show the skill(s) under the test name (no version number).
+  // href: where the run name links to (keyboard access to the run details card).
+  function runRowCells(r, href) {
+    return `<td><div class="skill-cell"><b title="${esc(r.file)}">${href ? `<a class="row-link-inline" href="${href}">${esc(r.file)}</a>` : esc(r.file)}</b><small title="${esc(skillLabel(r))}">${esc(skillLabel(r))}</small></div></td>
       <td>${levelTag(r.level)}</td>
       <td>${esc(r.runsAtLevel)}</td>
       <td>${completeIcon(r.complete)}</td>
@@ -258,32 +309,53 @@
       <td>${esc(r.tokens)}</td>
       <td class="muted">${fmtShort(r.date)}</td>`;
   }
+  // One definition per benchmark field, shared by the upload form and the run table headers.
+  const FIELD_TIPS = {
+    Level: '<span><b>Single:</b> Testing one skill in isolation, with no storyboard.</span><span><b>Combined:</b> Testing multiple skills simultaneously, with no storyboard.</span><span><b>Storyboard:</b> Testing skills within the context of a provided storyboard.</span>',
+    Complete: 'Did the run do everything the prompt asked?',
+    Editable: 'Are text, timing and layers adjustable in After Effects?',
+    Fidelity: 'Share of requested properties visible in the render.',
+    Quality: 'Score from your local quality check.',
+    'Runs at level': 'Total runs for this skill set and level.'
+  };
+  // Run table header cell: the column name; when the column has a definition, hovering or
+  // focusing the name underlines it and shows the definition (adds no width).
+  const runHeadCell = (h, scope) => FIELD_TIPS[h]
+    ? `<th scope="col"><span class="tip-wrap th-tip"><span class="th-label" tabindex="0" aria-describedby="th-${scope}-${h.toLowerCase().replace(/ /g, '-')}">${h}</span><span class="tooltip${h === 'Level' ? ' tooltip-wide' : ''}" role="tooltip" id="th-${scope}-${h.toLowerCase().replace(/ /g, '-')}">${FIELD_TIPS[h].startsWith('<') ? FIELD_TIPS[h] : `<span>${FIELD_TIPS[h]}</span>`}</span></span></th>`
+    : `<th scope="col">${h}</th>`;
   const RUN_HEAD = ['Test name', 'Level', 'Runs at level', 'Complete', 'Fidelity', 'Editable', 'Quality', 'Token cost', 'Uploaded'];
 
   /* ---------------------------------------------------------------- views */
 
   function viewOverview() {
     const range = state.overview.range;
-    const vs = { Day: 'vs yesterday', Week: 'vs last week', Month: 'vs last month', Year: 'vs last year', All: '' }[range];
+    const runs = overviewRuns();
+    const tokenCounts = runs.map(run => toNumber(run.tokens)).filter(Number.isFinite);
+    const averageTokens = tokenCounts.length
+      ? formatTokenCount(tokenCounts.reduce((sum, count) => sum + count, 0) / tokenCounts.length)
+      : '—';
+    const completionRate = runs.length
+      ? Math.round(runs.filter(run => run.complete === 'Pass').length / runs.length * 100) + '%'
+      : '—';
     const kpis = [
-      ['Total test runs', 'xxx', vs && '+x% ' + vs],
-      ['Avg tokens per run', 'xx.xK', vs && '-x% ' + vs],
-      ['Avg completion rate', 'xx%', vs && '+x pts ' + vs]
+      ['Total test runs', runs.length.toLocaleString('en-US')],
+      ['Avg tokens per run', averageTokens],
+      ['Avg completion rate', completionRate]
     ];
-    const recent = activeRuns().slice().sort((a, b) => ts(b) - ts(a)).slice(0, 10);
+    const recent = runs.slice().sort((a, b) => ts(b) - ts(a)).slice(0, 10);
     return `<header class="page-header"><h1 class="page-title">Overview</h1></header>
       <section class="stack-12" aria-label="Summary">
         <div class="segmented" role="group" aria-label="Time range">
           ${['Day', 'Week', 'Month', 'Year', 'All'].map(r => `<button type="button" aria-pressed="${r === range}" data-action="range" data-value="${r}">${r}</button>`).join('')}
         </div>
-        <div class="kpis">${kpis.map(([l, v, d]) => `<div class="card kpi"><p class="label">${l}</p><div class="value-row"><p class="value">${v}</p>${d ? `<p class="delta">${d}</p>` : ''}</div></div>`).join('')}</div>
+        <div class="kpis">${kpis.map(([l, v]) => `<div class="card kpi"><p class="label">${l}</p><div class="value-row"><p class="value">${v}</p></div></div>`).join('')}</div>
       </section>
       <section class="card table-card" aria-labelledby="recent-title">
-        <div class="table-card-header"><h2 class="card-title" id="recent-title">Most recent runs</h2><span class="spacer"></span>
+        <div class="table-card-header"><h2 class="card-title display-title" id="recent-title">Most recent runs</h2><span class="spacer"></span>
           <a class="link-btn" href="#/runs">View all runs ${ic('arrow', 14)}</a></div>
         <div class="table-scroll"><table class="table table-runs">
-          <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>
-          <tbody>${recent.map(r => `<tr class="clickable" data-action="open-run" data-id="${r.id}">${runRowCells(r).replace('<b>', `<b><a class="row-link-inline" href="#/overview/${r.id}">`).replace('</b>', '</a></b>')}</tr>`).join('')}</tbody>
+          <thead><tr>${RUN_HEAD.map(h => runHeadCell(h, 'ov')).join('')}</tr></thead>
+          <tbody>${recent.length ? recent.map(r => `<tr class="clickable ${r.id === state.route.id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r, '#/overview/' + r.id)}</tr>`).join('') : '<tr><td colspan="9" class="muted">No test runs in this time range yet.</td></tr>'}</tbody>
         </table></div>
       </section>`;
   }
@@ -318,10 +390,10 @@
   function viewRuns() {
     const v = state.runsView;
     const list = filteredRuns();
-    const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+    const pages = Math.max(1, Math.ceil(list.length / TABLE_PAGE_SIZE));
     if (v.page > pages) v.page = pages;
-    const start = (v.page - 1) * PAGE_SIZE;
-    const rows = list.slice(start, start + PAGE_SIZE);
+    const start = (v.page - 1) * TABLE_PAGE_SIZE;
+    const rows = list.slice(start, start + TABLE_PAGE_SIZE);
     const id = state.route.id;
     return `<header class="page-header">
         <div class="title-stack"><a class="back-link" href="#/overview">${ic('arrowL', 14)} Back</a><h1 class="page-title">All runs</h1></div>
@@ -336,11 +408,11 @@
       </div>
       <section class="card table-card" aria-label="Runs">
         <div class="table-scroll"><table class="table table-runs">
-          <thead><tr>${RUN_HEAD.map(h => `<th scope="col">${h}</th>`).join('')}<th><span class="visually-hidden">Open</span></th></tr></thead>
-          <tbody>${rows.length ? rows.map(r => `<tr class="clickable ${r.id === id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r, { version: false })}<td class="row-chev"><a href="#/runs/${r.id}" aria-label="Open ${esc(r.file)}">${ic('chevR', 14)}</a></td></tr>`).join('')
-            : `<tr><td colspan="10" class="muted" style="text-align:center;height:120px">No runs match these filters.</td></tr>`}</tbody>
+          <thead><tr>${RUN_HEAD.map(h => runHeadCell(h, 'runs')).join('')}</tr></thead>
+          <tbody>${rows.length ? rows.map(r => `<tr class="clickable ${r.id === id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r, '#/runs/' + r.id)}</tr>`).join('')
+            : `<tr><td colspan="9" class="muted" style="text-align:center;height:120px">No runs match these filters.</td></tr>`}</tbody>
         </table></div>
-        <div class="table-footer"><span class="count">Showing ${list.length ? start + 1 : 0}–${start + rows.length} of ${list.length} runs</span><span class="spacer"></span>${pagination('runsView', v.page, pages)}</div>
+        <div class="table-footer"><span class="count">Showing ${list.length ? start + 1 : 0}–${start + rows.length} of ${list.length} run${list.length === 1 ? '' : 's'}</span><span class="spacer"></span>${pagination('runsView', v.page, pages)}</div>
       </section>`;
   }
 
@@ -351,16 +423,79 @@
   // Always shown on the right of the filter row; disabled until a filter or search is set.
   const clearFiltersBtn = (scope, v) => `<button type="button" class="link-btn clear-filters" data-action="clear-filters" data-scope="${scope}" ${filtersActive(v) ? '' : 'disabled'}>${ic('x', 14)} Clear filters</button>`;
 
+  // Archive thumbnails: a still from 3 seconds in, so the card shows what the run is about
+  // rather than a blank first frame. A frame this browser saved before shows straight away;
+  // otherwise the video loads (once the card is near the screen) and seeks to 3 seconds.
+  const midThumb = r => {
+    const saved = r.storageKey && thumbUrls.get(r.storageKey);
+    if (saved) return `<img class="vcard-still is-ready" src="${saved}" alt="" aria-hidden="true">`;
+    return r.videoUrl ? `<video class="vcard-still" data-src="${esc(r.videoUrl)}" data-thumb-key="${esc(r.storageKey || '')}" crossorigin="anonymous" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video>` : '';
+  };
+
+  /* ------------------------------------------------- saved thumbnails (this browser only) */
+  // The 3-second frame of each run, kept as a small JPEG in IndexedDB under the video's storage
+  // key, so later visits don't need to load any video for the archive grid.
+  const THUMB_TAG = '3s|';
+  const thumbUrls = new Map(); // storage key -> object URL of the saved frame
+  let thumbDbPromise = null;
+  function thumbDb() {
+    if (!thumbDbPromise) thumbDbPromise = new Promise(resolve => {
+      try {
+        const req = indexedDB.open('aspect-thumbs', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('thumbs');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = req.onblocked = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+    return thumbDbPromise;
+  }
+  async function loadThumbCache(keys) {
+    const db = await thumbDb(); if (!db) return;
+    const want = new Set(keys.filter(k => !thumbUrls.has(k)).map(k => THUMB_TAG + k));
+    if (!want.size) return;
+    await new Promise(resolve => {
+      try {
+        const cur = db.transaction('thumbs').objectStore('thumbs').openCursor();
+        cur.onsuccess = () => {
+          const c = cur.result; if (!c) return resolve();
+          if (want.has(c.key) && c.value instanceof Blob) thumbUrls.set(c.key.slice(THUMB_TAG.length), URL.createObjectURL(c.value));
+          c.continue();
+        };
+        cur.onerror = () => resolve();
+      } catch (e) { resolve(); }
+    });
+  }
+  function saveThumb(v) {
+    const key = v.dataset.thumbKey;
+    if (!key || thumbUrls.has(key) || !v.videoWidth) return;
+    try {
+      const w = Math.min(640, v.videoWidth), h = Math.round(w * v.videoHeight / v.videoWidth);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(v, 0, 0, w, h);
+      c.toBlob(async blob => {
+        if (!blob) return;
+        thumbUrls.set(key, URL.createObjectURL(blob));
+        const db = await thumbDb();
+        if (db) try { db.transaction('thumbs', 'readwrite').objectStore('thumbs').put(blob, THUMB_TAG + key); } catch (e) { /* storage full or blocked: just not saved */ }
+      }, 'image/jpeg', 0.82);
+    } catch (e) { /* the video's pixels can't be read; the live still keeps working */ }
+  }
+  // Start loading a card's video only when it's on or near the screen, top cards first.
+  const stillObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => entries.forEach(e => {
+    if (!e.isIntersecting) return;
+    stillObserver.unobserve(e.target);
+    e.target.src = e.target.dataset.src;
+  }), { rootMargin: '300px 0px' }) : null;
+
   function archiveCard(r) {
     return `<article class="vcard has-hover">
-      <div class="vcard-thumb">
+      <div class="vcard-thumb">${midThumb(r)}
         <span class="tl">${levelTag(r.level)}</span>${r.best ? `<span class="tr">${bestTag()}</span>` : ''}
-        <span class="play-btn" aria-hidden="true">${ic('play', 18)}</span>
         <span class="duration">${r.duration}</span>
       </div>
       <div class="vcard-body">
         <div class="vcard-title-row"><h3 class="vcard-title">${esc(r.file)}</h3><span class="vcard-date">${fmtShort(r.date)}</span></div>
-        <div class="tag-row">${r.skills.map(s => skillTagWithTip(s, r.id)).join('')}</div>
+        <div class="tag-row is-capped">${skillTagsCapped(r.skills, r.id)}</div>
       </div>
       <a class="vcard-open" href="#/archive/${r.id}" aria-label="View details for ${esc(r.file)}"></a>
       <div class="vcard-hover" aria-hidden="true"><span>View details</span></div>
@@ -376,21 +511,26 @@
     const start = (v.page - 1) * per;
     const items = list.slice(start, start + per);
     return `<header class="page-header"><h1 class="page-title">Video archive</h1><span class="spacer"></span>
-        <div class="header-actions">
-          <a class="ghost-btn" href="#/deleted">${ic('trash', 16)} View recently deleted</a>
-          <label class="search">${ic('search', 16)}<input id="archive-q" data-bind="archive.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search videos by name" autocomplete="off"></label>
-        </div></header>
+        <a class="ghost-btn" href="#/deleted">${ic('trash', 16)} View recently deleted</a>
+      </header>
       <div class="filters">
+        <label class="search lg">${ic('search', 16)}<input id="archive-q" data-bind="archive.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search videos by name" autocomplete="off"></label>
         ${runFilterMenus('archive', 'archive')}
         <span class="spacer"></span>
         ${clearFiltersBtn('archive', v)}
       </div>
       ${items.length ? `<section class="video-grid" aria-label="Videos">${items.map(archiveCard).join('')}</section>`
         : `<div class="empty"><b>${v.q.trim() ? `No videos named “${esc(v.q.trim())}”` : 'No videos match these filters'}</b>${v.q.trim() ? 'Check the spelling, or search part of the file name.' : 'Try another skill or level, or clear the filters.'}</div>`}
-      <div class="table-footer" style="border:0;padding:0">
-        <span class="count">Showing ${list.length ? start + 1 : 0}–${start + items.length} of ${list.length} videos</span><span class="spacer"></span>
-        <label class="per-page" for="archive-per-page">Per page <input class="per-page-input" id="archive-per-page" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" value="${v.perPage}" role="spinbutton" aria-valuemin="1" aria-valuemax="${MAX_PER_PAGE}" aria-valuenow="${v.perPage}" aria-label="Videos per page" title="Type 1–${MAX_PER_PAGE}, or use the arrow keys"></label>
-        ${pagination('archive', v.page, pages)}
+      ${videoGridFooter('archive', list.length, start, items.length, pages)}`;
+  }
+
+  // Under the Video archive and Recently deleted grids: count, Per page and page buttons.
+  function videoGridFooter(scope, total, start, shown, pages) {
+    const v = state[scope];
+    return `<div class="table-footer" style="border:0;padding:0">
+        <span class="count">Showing ${total ? start + 1 : 0}–${start + shown} of ${total} video${total === 1 ? '' : 's'}</span><span class="spacer"></span>
+        <label class="per-page" for="${scope}-per-page">Per page <input class="per-page-input" id="${scope}-per-page" data-scope="${scope}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" value="${v.perPage}" role="spinbutton" aria-valuemin="1" aria-valuemax="${MAX_PER_PAGE}" aria-valuenow="${v.perPage}" aria-label="Videos per page" title="Type 1–${MAX_PER_PAGE}, or use the arrow keys"></label>
+        ${pagination(scope, v.page, pages)}
       </div>`;
   }
 
@@ -398,88 +538,112 @@
     const v = state.deleted;
     const list = archiveFiltered('deleted');
     const total = deletedRuns().length;
+    const per = v.perPage;
+    const pages = Math.max(1, Math.ceil(list.length / per));
+    if (v.page > pages) v.page = pages;
+    const start = (v.page - 1) * per;
+    const items = list.slice(start, start + per);
     return `<header class="page-header">
         <div class="title-stack"><a class="back-link" href="#/archive">${ic('arrowL', 14)} Back</a><h1 class="page-title">Recently deleted</h1></div>
         <span class="spacer"></span>
-        <div class="header-actions">
-          <label class="search">${ic('search', 16)}<input id="deleted-q" data-bind="deleted.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search deleted videos by name" autocomplete="off"></label>
-          <button type="button" class="btn btn-danger-outline" data-action="delete-all" ${total ? '' : 'disabled'}>${ic('trash', 16)} Delete all</button>
-        </div></header>
+        <button type="button" class="btn btn-danger-outline" data-action="delete-all" ${total ? '' : 'disabled'}>${ic('trash', 16)} Delete all</button>
+      </header>
       <div class="filters">
+        <label class="search lg">${ic('search', 16)}<input id="deleted-q" data-bind="deleted.q" data-live value="${esc(v.q)}" placeholder="Search by name" aria-label="Search deleted videos by name" autocomplete="off"></label>
         ${runFilterMenus('deleted', 'deleted')}
         <span class="spacer"></span>
         ${clearFiltersBtn('deleted', v)}
       </div>
       <div class="alert" role="note">${ic('info', 16)} Deleted videos stay here for 30 days, then they're removed permanently. Restore a video to move it back to the archive with its benchmark results.</div>
-      <p class="muted">${list.length === total ? total : list.length + ' of ' + total} deleted video${total === 1 ? '' : 's'}</p>
-      ${list.length ? `<section class="video-grid" aria-label="Deleted videos">${list.map(r => `<article class="vcard is-deleted">
-          <div class="vcard-thumb"><span class="tl">${levelTag(r.level)}</span><span class="play-btn" aria-hidden="true">${ic('play', 18)}</span><span class="duration">${r.duration}</span></div>
+      ${items.length ? `<section class="video-grid" aria-label="Deleted videos">${items.map(r => `<article class="vcard is-deleted">
+          <div class="vcard-thumb">${midThumb(r)}<span class="tl">${levelTag(r.level)}</span><span class="duration">${r.duration}</span></div>
           <div class="vcard-body">
             <div class="vcard-title-row"><h3 class="vcard-title">${esc(r.file)}</h3><span class="days-left ${r.daysLeft <= 3 ? 'urgent' : ''}">${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'} left</span></div>
-            <div class="tag-row">${r.skills.map(s => skillTagWithTip(s, r.id)).join('')}</div>
+            <div class="tag-row is-capped">${skillTagsCapped(r.skills, r.id)}</div>
             <div class="deleted-actions">
               <button type="button" class="btn btn-secondary btn-sm" data-action="restore" data-id="${r.id}">${ic('restore', 14)} Restore</button>
               <button type="button" class="link-danger" data-action="delete-forever" data-id="${r.id}">Delete forever</button>
             </div>
           </div></article>`).join('')}</section>`
-        : `<div class="empty"><b>${total ? 'No deleted videos match these filters' : 'Nothing here'}</b>${total ? 'Try another skill or level.' : 'Videos you delete from the archive will appear here for 30 days.'}</div>`}`;
+        : `<div class="empty"><b>${total ? 'No deleted videos match these filters' : 'Nothing here'}</b>${total ? 'Try another skill or level.' : 'Videos you delete from the archive will appear here for 30 days.'}</div>`}
+      ${videoGridFooter('deleted', list.length, start, items.length, pages)}`;
   }
 
   function viewSkills() {
     const editing = !!state.skillsEdit;
-    const head = ['Skill', 'Tests covering', 'Levels covered', 'Best quality', 'Avg cost / run', 'Last run'];
-    let body;
+    const head = editing
+      ? ['Skill', 'Tier', 'Tests covering', 'Levels covered', 'Best quality', 'Avg cost / run', 'Last run']
+      : ['Skill', 'Tests covering', 'Levels covered', 'Best quality', 'Avg cost / run', 'Last run'];
+    let body, total, start = 0, onPage = 0, pages = 1;
+    const sv = state.skillsView;
+    // 20 skills per page; returns the slice for the current page.
+    const paginate = list => {
+      total = list.length;
+      pages = Math.max(1, Math.ceil(total / TABLE_PAGE_SIZE));
+      if (sv.page > pages) sv.page = pages;
+      start = (sv.page - 1) * TABLE_PAGE_SIZE;
+      const page = list.slice(start, start + TABLE_PAGE_SIZE);
+      onPage = page.length;
+      return page;
+    };
+    const sq = state.skillsView.q.trim().toLowerCase();
+    const noMatch = cols => `<tr><td colspan="${cols}" class="empty-row">No skills match “${esc(state.skillsView.q.trim())}”. <button type="button" class="link-btn" data-action="clear-skills-search">Clear search</button></td></tr>`;
     if (!editing) {
-      const sq = state.skillsView.q.trim().toLowerCase();
       const shown = state.skills.filter(s => !sq || s.name.toLowerCase().includes(sq) || (s.desc || '').toLowerCase().includes(sq));
-      body = shown.length ? shown.map(s => `<tr>
-        <td><div class="skill-cell"><b>${esc(s.name)}</b><span class="desc">${esc(s.desc || '')}</span></div></td>
+      body = shown.length ? paginate(shown).map(s => `<tr>
+        <td><div class="skill-cell"><b>${esc(padSkillNumber(s.name))}</b><span class="desc">${esc(s.desc || '')}</span></div></td>
         <td>${esc(s.tests)}</td><td><div class="tag-row">${s.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div></td>
         <td>${esc(s.best)}</td><td>${esc(s.cost)}</td><td class="muted">${esc(s.last)}</td></tr>`).join('')
-        : `<tr><td colspan="6" class="empty-row">No skills match “${esc(state.skillsView.q.trim())}”. <button type="button" class="link-btn" data-action="clear-skills-search">Clear search</button></td></tr>`;
+        : (paginate(shown), noMatch(6));
     } else {
+      // The search filters the editable rows too (by current or original name, or description).
+      // Rows it hides keep their edits and are still saved; new rows always stay in view.
+      const matches = row => !sq || !row.skill || [row.name, row.orig, row.desc].some(x => (x || '').toLowerCase().includes(sq));
+      // Existing skills are paged 20 at a time; rows added with "Add skill" always stay in view.
+      const onThisPage = new Set(paginate(state.skillsEdit.rows.map((row, i) => i).filter(i => state.skillsEdit.rows[i].skill && matches(state.skillsEdit.rows[i]))));
       body = state.skillsEdit.rows.map((row, i) => {
+        if (row.skill && !onThisPage.has(i)) return '';
+        if (!matches(row)) return '';
         if (row.removed) {
-          return `<tr class="is-removed"><td><span class="struck">${esc(row.orig)}</span></td><td>${esc(row.skill.tests)}</td>
-            <td><div class="tag-row">${row.skill.levels.map(levelTag).join('')}</div></td><td>${esc(row.skill.best)}</td><td>${esc(row.skill.cost)}</td><td>${esc(row.skill.last)}</td>
+          return `<tr class="is-removed"><td><span class="struck">${esc(padSkillNumber(row.orig))}</span></td><td>${esc(row.skillType)}</td><td>${esc(row.skill.tests)}</td>
+            <td><div class="tag-row">${row.skill.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div></td><td>${esc(row.skill.best)}</td><td>${esc(row.skill.cost)}</td><td>${esc(row.skill.last)}</td>
             <td style="text-align:right"><button type="button" class="link-btn" data-action="undo-remove" data-index="${i}">Undo</button></td></tr>`;
         }
         const s = row.skill;
         return `<tr>
-          <td><input class="name-input" id="skill-name-${i}" data-bind-skill="${i}" value="${esc(row.name)}" aria-label="Skill name" placeholder="new-skill-name" autocomplete="off"></td>
+          <td><div class="skill-edit"><input class="name-input" id="skill-name-${i}" data-bind-skill="${i}" value="${esc(row.name)}" aria-label="Skill name" placeholder="New skill name" autocomplete="off">
+            <textarea class="desc-input" id="skill-desc-${i}" data-bind-skill-desc="${i}" rows="3" aria-label="Short description for ${esc(row.name || 'new skill')}" placeholder="Short description" maxlength="160">${esc(row.desc || '')}</textarea></div></td>
+          <td><select class="input" data-skill-type="${i}" aria-label="Tier for ${esc(row.name || 'new skill')}">${['Pipeline', 'Technique', 'Workflow'].map(type => `<option value="${type}" ${row.skillType === type ? 'selected' : ''}>${type}</option>`).join('')}</select></td>
           <td>${s ? esc(s.tests) : '<span class="muted">—</span>'}</td>
-          <td>${s ? `<div class="tag-row">${s.levels.map(levelTag).join('')}</div>` : '<span class="muted">—</span>'}</td>
+          <td>${s ? `<div class="tag-row">${s.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div>` : '<span class="muted">—</span>'}</td>
           <td>${s ? esc(s.best) : '<span class="muted">—</span>'}</td><td>${s ? esc(s.cost) : '<span class="muted">—</span>'}</td>
           <td class="muted">${s ? esc(s.last) : '—'}</td>
           <td style="text-align:right"><button type="button" class="icon-btn" data-action="remove-skill" data-index="${i}" aria-label="Remove ${esc(row.name || 'new skill')}">${ic('trash', 16)}</button></td></tr>`;
-      }).join('');
+      }).join('') || (sq ? noMatch(head.length + 1) : '');
     }
     return `<header class="page-header"><h1 class="page-title">Evaluating skills</h1></header>
-      <section class="card table-card" aria-labelledby="all-skills">
-        <div class="table-card-header" style="padding:16px 20px">
-          <div><h2 class="card-title" id="all-skills">All skills</h2>
-            <p class="card-sub">${state.skills.length} skills documented</p></div>
-          <span class="spacer"></span>
-          ${editing ? '' : `<label class="search skills-search">${ic('search', 16)}<input id="skills-q" data-bind="skillsView.q" data-live value="${esc(state.skillsView.q)}" placeholder="Search skills" aria-label="Search skills by name or description" autocomplete="off"></label>`}
-          ${editing
-            ? `<button type="button" class="btn btn-secondary" data-action="cancel-edit">Cancel</button><button type="button" class="btn btn-primary" data-action="save-skills">Save changes</button>`
-            : `<button type="button" class="btn btn-secondary btn-sm" data-action="edit-skills">${ic('pencil', 14)} Edit skills</button>`}
-        </div>
+      <div class="filters">
+        <label class="search lg">${ic('search', 16)}<input id="skills-q" data-bind="skillsView.q" data-live value="${esc(state.skillsView.q)}" placeholder="Search skills" aria-label="Search skills by name or description" autocomplete="off"></label>
+        ${editing
+          ? `<button type="button" class="btn btn-secondary" data-action="cancel-edit" ${state.skillsSaving ? 'disabled' : ''}>Cancel</button><button type="button" class="btn btn-primary" data-action="save-skills" ${state.skillsSaving ? 'disabled' : ''}>${state.skillsSaving ? 'Saving…' : 'Save changes'}</button>`
+          : `<button type="button" class="btn btn-secondary" data-action="edit-skills">${ic('pencil', 14)}<span class="btn-label">Edit skills</span></button>`}
+      </div>
+      ${editing ? `<div class="alert" role="note">${ic('info', 16)} Removing a skill moves every test run tagged only with that skill to Recently deleted. Runs that also include other skills stay in the archive.</div>` : ''}
+      <section class="card table-card" aria-label="Skills">
         <div class="table-scroll"><table class="table skills-table ${editing ? '' : 'with-desc'}">
           <thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join('')}${editing ? '<th><span class="visually-hidden">Remove</span></th>' : ''}</tr></thead>
-          <tbody>${body}</tbody></table></div>
-        ${editing ? `<div class="add-row"><button type="button" class="link-btn" data-action="add-skill">${ic('plus', 14)} Add skill</button></div>` : ''}
-      </section>
-      ${editing ? `<div class="alert" role="note">${ic('info', 16)} Removing a skill moves every test run tagged only with that skill to Recently deleted. Runs that also include other skills stay in the archive.</div>` : ''}`;
+          <tbody>${editing ? `<tr class="add-skill-row"><td colspan="${head.length + 1}"><button type="button" class="link-btn" data-action="add-skill" ${state.skillsSaving ? 'disabled' : ''}>${ic('plus', 14)} Add skill</button></td></tr>` : ''}${body}</tbody></table></div>
+        <div class="table-footer"><span class="count">Showing ${total ? start + 1 : 0}–${start + onPage} of ${total} skill${total === 1 ? '' : 's'}</span><span class="spacer"></span>${pagination('skillsView', sv.page, pages)}</div>
+      </section>`;
   }
 
   /* ---------------------------------------------------------- upload flow */
-  // Figma V2: 02 Enter run, 03 Review & upload, 04b Quality check (compare to
-  // best) and 05/05b Feedback. Benchmark results come from local testing.
-  // "Upload run" saves the run; the compare step only appears when that skill
-  // and level already has a best run, otherwise the new run becomes best.
+  // Steps: 1 Enter run, 2 Feedback, 3 Review & upload, 4 Comparison.
+  // Nothing is saved until "Upload run" on step 3, which saves the run with its
+  // feedback in one go. Comparison (pick Best) only appears when that skill and
+  // level already has a run to compare against; otherwise the upload finishes there.
 
-  const STEPS = ['Enter run', 'Review & upload', 'Quality check', 'Feedback'];
+  const STEPS = ['Enter run', 'Feedback', 'Review & upload', 'Comparison'];
   function stepper(step) {
     return `<ol class="stepper" aria-label="Upload progress" style="list-style:none;margin:0;padding:0">${STEPS.map((label, i) => {
       const n = i + 1;
@@ -487,7 +651,7 @@
       const dot = n < step ? ic('check', 14) : n;
       const inner = `<span class="step-dot">${dot}</span><span class="step-label">${label}</span>`;
       return (i ? `<li aria-hidden="true" style="display:contents"><span class="step-line ${n <= step ? 'is-done' : ''}"></span></li>` : '') +
-        `<li style="display:contents">${n < step && step <= 2
+        `<li style="display:contents">${n < step && step <= 3 // before the upload you can go back to any earlier step
           ? `<button type="button" class="step ${cls}" data-action="up-goto" data-value="${n}" aria-label="Back to step ${n}: ${label}">${inner}</button>`
           : `<span class="step ${cls}" ${n === step ? 'aria-current="step"' : ''}>${inner}</span>`}</li>`;
     }).join('')}</ol>`;
@@ -500,13 +664,31 @@
   const fmtDuration = sec => Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0');
   const fmtBytes = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
   const toNumber = v => { const s = String(v).replace(/[^\d.]/g, ''); return s === '' ? NaN : Number(s); };
+  function formatTokenCount(n) {
+    if (!Number.isFinite(n)) return '—';
+    return n >= 1000 ? (n / 1000).toFixed(n % 1000 ? 1 : 0) + 'K' : Math.round(n).toLocaleString('en-US');
+  }
   function tokensLabel(u) {
     const n = toNumber(u.tokens);
-    return n ? (n >= 1000 ? (n / 1000).toFixed(n % 1000 ? 1 : 0) + 'K' : String(n)) : 'xxK';
+    return formatTokenCount(n);
   }
   const fidelityValue = u => toNumber(u.fidelity);
   const qualityValue = u => toNumber(u.quality);
+  function buildSuggestedPrompt(u) {
+    const sections = [];
+    if (u.prompt.trim()) sections.push(u.prompt.trim());
+    const feedback = [];
+    if (u.liked.trim()) feedback.push(`Preserve: ${u.liked.trim()}`);
+    if (u.change.trim()) feedback.push(`Change: ${u.change.trim()}`);
+    sections.push(`Revise the next version using this feedback:\n${feedback.map(item => `- ${item}`).join('\n')}`);
+    return sections.join('\n\n');
+  }
   function uploadVideoName(u) { return u.video ? u.video.name : 'test_run.mp4'; }
+  function videoExtension(file) {
+    const name = String(file && file.name || '').toLowerCase();
+    return name.endsWith('.mov') ? 'mov' : name.endsWith('.mp4') ? 'mp4' : null;
+  }
+  function videoContentType(file) { return videoExtension(file) === 'mov' ? 'video/quicktime' : 'video/mp4'; }
   // Count of runs for this exact skill set and level, including the one being uploaded.
   function runsAtLevel(u) {
     if (!u.skills.length) return '—';
@@ -527,54 +709,85 @@
   function validateUpload(u) {
     const errors = {};
     if (!u.skills.length) errors.skills = 'Pick at least one skill this run tests.';
+    if (!u.video) errors.video = 'Choose an MP4 or MOV output for this test run.';
+    if (!u.complete) errors.complete = 'Pick Pass or Fail.';
+    if (!u.editable) errors.editable = 'Pick Yes or No.';
     const f = fidelityValue(u);
     if (isNaN(f)) errors.fidelity = 'Enter the fidelity score from local testing.';
     else if (f < 0 || f > 100) errors.fidelity = 'Fidelity is a percentage from 0 to 100.';
     const q = qualityValue(u);
     if (isNaN(q)) errors.quality = 'Enter the quality score from local testing.';
     else if (q < 0 || q > 5) errors.quality = 'Quality is a score from 0 to 5.';
-    if (u.runsAtLevel !== null && !/^[1-9]\d*$/.test(u.runsAtLevel.trim())) errors.runsAtLevel = 'Runs at level is a whole number, 1 or more.';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(u.uploaded)) errors.uploaded = 'Pick the upload date.';
-    else if (u.uploaded > todayIso()) errors.uploaded = "The upload date can't be in the future.";
     return errors;
+  }
+
+  // Auto-filled fields (Level, Runs at level, Date uploaded) never show errors: if one
+  // is left blank or invalid, it quietly goes back to its automatic value on Review run.
+  function resetAutoFields(u) {
+    if (!u.level) { u.touched.level = false; syncLevel(u); }
+    if (u.runsAtLevel !== null && !/^[1-9]\d*$/.test(u.runsAtLevel.trim())) u.runsAtLevel = null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(u.uploaded) || u.uploaded > todayIso()) u.uploaded = todayIso();
+  }
+
+  // Until someone picks a Level themselves, it follows the skills: one skill is
+  // Single, two or more is Combined (Storyboard is only ever picked by hand).
+  function syncLevel(u) {
+    if (u.touched.level) return;
+    u.level = !u.skills.length ? '' : u.skills.length === 1 ? 'Single' : 'Combined';
+  }
+
+  // Errors only appear after Review run; each one clears as soon as its field is filled.
+  function clearFixedErrors(u) {
+    if (!u.errors) return;
+    if (u.skills.length) delete u.errors.skills;
+    if (u.video) delete u.errors.video;
   }
 
   function viewUpload() {
     const u = state.upload;
-    return [null, uploadEnter, uploadReview, uploadCompare, uploadFeedback][u.step](u);
+    syncLevel(u);
+    clearFixedErrors(u);
+    return [null, uploadEnter, uploadFeedback, uploadReview, uploadCompare][u.step](u);
   }
 
   function segmented(label, id, action, options, current) {
-    return `<div class="segmented" role="radiogroup" aria-labelledby="${id}" style="align-self:flex-start">
+    return `<div class="choice-group" role="radiogroup" aria-labelledby="${id}">
       ${options.map(o => `<button type="button" role="radio" aria-checked="${current === o}" data-action="${action}" data-value="${o}">${o}</button>`).join('')}
     </div>`;
   }
   const fieldError = msg => msg ? `<p class="field-error" role="alert">${esc(msg)}</p>` : '';
 
-  // "What gets recorded" status per column. Fields the user fills in read
-  // "Awaiting response" until they have a value, then "Complete". Level,
-  // Complete and Editable start with a default, so they count once clicked.
   // "What gets recorded": each column shows the value entered so far, or
   // "Awaiting response" until there is one. Level, Complete and Editable start
-  // with a default, so they count once the user picks an option.
+  // empty (Level fills in from the skills picked). Rows are grouped
+  // to match the form: Run details first, then Benchmark results.
   function recordedList(u) {
     const inRange = (v, max) => !isNaN(v) && v >= 0 && v <= max;
     const f = fidelityValue(u), q = qualityValue(u), tok = toNumber(u.tokens);
-    const rows = [
-      ['Skill', u.skills.length ? u.skills.join(', ') : ''],
-      ['Level', u.touched.level ? u.level : ''],
-      ['Runs at level', null],
-      ['Complete', u.touched.complete ? u.complete : ''],
-      ['Fidelity', inRange(f, 100) ? f + '%' : ''],
-      ['Editable', u.touched.editable ? u.editable : ''],
-      ['Quality', inRange(q, 5) ? q + ' / 5' : ''],
-      ['Token cost', tok > 0 ? tok.toLocaleString('en-US') + ' tokens' : ''],
-      ['Uploaded', null]
+    const groups = [
+      [
+        ['Skill(s)', u.skills.length ? u.skills : ''], // one line per skill
+        ['Level', u.level],
+        ['Token cost', Number.isNaN(tok) ? '' : tok.toLocaleString('en-US') + ' tokens'],
+        ['Prompt', u.prompt.trim() ? 'Uploaded' : ''],
+        ['Video', u.video ? 'Uploaded' : ''],
+        ['AE project', u.project ? 'Uploaded' : '']
+      ],
+      [
+        ['Complete', u.complete],
+        ['Editable', u.editable],
+        ['Fidelity', inRange(f, 100) ? f + '%' : ''],
+        ['Quality', inRange(q, 5) ? q + ' / 5' : ''],
+        ['Runs at level', null],
+        ['Date uploaded', null]
+      ]
     ];
-    return rows.map(([k, val]) => {
-      const [text, cls] = val === null ? ['Auto-filled', 'muted'] : val ? [val, 'is-complete'] : ['Awaiting response', ''];
+    const row = ([k, val]) => {
+      if (Array.isArray(val)) return `<div><dt>${k}</dt><dd class="is-complete is-lines">${val.map(v => `<span title="${esc(v)}">${esc(v)}</span>`).join('')}</dd></div>`;
+      const [text, cls] = val === null ? ['Auto-filled', 'muted'] : val ? [val, 'is-complete'] : ['Awaiting response', 'muted'];
       return `<div><dt>${k}</dt><dd class="${cls}" title="${esc(text)}">${esc(text)}</dd></div>`;
-    }).join('');
+    };
+    return groups.map(g => `<dl class="recorded-group">${g.map(row).join('')}</dl>`).join('');
   }
   function refreshRecorded() {
     const el = document.getElementById('recorded-list');
@@ -587,14 +800,15 @@
     const q = u.skillQuery.trim();
     const names = state.skills.map(s => s.name).concat(u.skills.filter(n => !state.skills.some(s => s.name === n)));
     const shown = names.filter(n => !q || n.toLowerCase().includes(q.toLowerCase()));
-    const canAdd = q && !names.some(n => n.toLowerCase() === q.toLowerCase());
+    const canAdd = q && !names.some(n => skillKey(n) === skillKey(q));
+    const newSkills = u.skills.filter(n => !state.skills.some(s => s.name === n));
     const menu = `<div class="menu ms-menu" role="listbox" aria-multiselectable="true" aria-label="Skills">
       <div class="menu-list">${shown.map(n => {
         const on = u.skills.includes(n);
         return `<button type="button" role="option" aria-selected="${on}" class="menu-item lg ${on ? 'is-selected' : ''}" data-action="up-toggle-skill" data-value="${esc(n)}"><span class="check">${on ? ic('check', 12) : ''}</span>${esc(n)}</button>`;
       }).join('') || '<p class="menu-empty">No matching skills</p>'}</div>
       <div class="menu-divider"></div>
-      <button type="button" class="menu-item lg link-btn" style="font-size:16px" data-action="up-add-skill">${ic('plus', 14)} ${canAdd ? `Add “${esc(q)}”` : 'Add new skill'}</button></div>`;
+      <button type="button" class="menu-item lg link-btn" style="font-size:15px" data-action="up-add-skill">${ic('plus', 14)} ${canAdd ? `Add “${esc(skillDisplayName(q))}”` : 'Add new skill'}</button></div>`;
     const vid = u.video;
     const videoField = vid
       ? `<div class="video-file" id="dropzone">
@@ -608,6 +822,17 @@
           <button type="button" class="close-btn" data-action="up-remove-video" aria-label="Remove video">${ic('x', 16)}</button>
         </div>`
       : `<div class="dropzone" role="button" tabindex="0" data-action="up-browse" id="dropzone" aria-label="Upload test run video, MP4 or MOV"><span class="dz-icon">${ic('upload', 20)}</span><span class="dz-title">Drag &amp; drop your test run video</span><span class="dz-sub">or <b>click to browse</b> · MP4 or MOV</span></div>`;
+    // After Effects project is optional and is stored privately with the run.
+    const proj = u.project;
+    const projectField = proj
+      ? `<div class="video-file project-file" id="projectzone">
+          <span class="pf-icon">${ic('file', 18)}</span>
+          <div class="vf-meta"><p class="vf-name">${esc(proj.name)}</p><p class="vf-sub">${fmtBytes(proj.size)}</p></div>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary btn-sm" data-action="up-browse-project">Replace</button>
+          <button type="button" class="close-btn" data-action="up-remove-project" aria-label="Remove After Effects project">${ic('x', 16)}</button>
+        </div>`
+      : `<div class="dropzone" role="button" tabindex="0" data-action="up-browse-project" id="projectzone" aria-label="Upload After Effects project, AEP or ZIP"><span class="dz-icon">${ic('upload', 20)}</span><span class="dz-title">Drag &amp; drop your After Effects project</span><span class="dz-sub">or <b>click to browse</b> · AEP or ZIP</span></div>`;
     return uploadHeader('Upload test run') + `<form class="upload-body" id="upload-form" novalidate>
       <div class="col" style="gap:24px">
         <section class="card form-card" aria-labelledby="rd-title">
@@ -618,56 +843,56 @@
               <div class="multiselect ${open ? 'is-open' : ''} ${err.skills ? 'is-invalid' : ''}" data-action="focus-skill-input">
                 ${u.skills.map(n => `<span class="chip">${esc(n)}<button type="button" data-action="up-remove-skill" data-value="${esc(n)}" aria-label="Remove ${esc(n)}">${ic('x', 12)}</button></span>`).join('')}
                 <input id="up-skill-q" data-bind="upload.skillQuery" data-live value="${esc(u.skillQuery)}" placeholder="Search or add a skill…" autocomplete="off" role="combobox" aria-expanded="${open}" aria-autocomplete="list" ${err.skills ? 'aria-invalid="true"' : ''}>
-                <button type="button" class="ms-chev" data-action="toggle-menu" data-key="up-skills" aria-label="Show skills">${ic('chevD', 16)}</button>
               </div>
               ${open ? menu : ''}
             </div>
             ${fieldError(err.skills)}
+            ${newSkills.length ? `<div class="new-skill-descs">${newSkills.map((n, i) => `<div class="field">
+              <label class="field-label" for="up-new-desc-${i}">Short description for “${esc(n)}”</label>
+              <p class="field-hint" id="up-new-desc-hint-${i}">This skill will be added to the Evaluating skills page once you upload this run</p>
+              <input class="input" id="up-new-desc-${i}" data-new-skill-desc="${esc(n)}" value="${esc(u.newSkillDescs[n] || '')}" maxlength="160" placeholder="What this skill does, in one line" autocomplete="off" aria-describedby="up-new-desc-hint-${i}"></div>`).join('')}</div>` : ''}
           </div>
           <div class="field-row">
-            <div class="field"><span class="field-label" id="lvl-label">Level</span>${segmented('Level', 'lvl-label', 'up-level', D.levels, u.level)}</div>
-            <div class="field"><label class="field-label" for="up-tokens">Token cost</label>
+            <div class="field"><div class="label-row"><span class="field-label" id="lvl-label">Level</span>${infoTip('lvl-tip', 'Level', FIELD_TIPS.Level, true)}</div>${segmented('Level', 'lvl-label', 'up-level', D.levels, u.level)}</div>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-tokens">Token cost</label><span class="tag tag-grey tag-strong">Optional</span></div>
               <div class="input-affix"><input class="input" id="up-tokens" data-bind="upload.tokens" value="${esc(u.tokens)}" inputmode="numeric" placeholder="e.g. 48,000" autocomplete="off"><span class="affix">tokens</span></div></div>
           </div>
           <div class="field"><label class="field-label" for="up-prompt">Original prompt</label>
             <textarea class="textarea" id="up-prompt" data-bind="upload.prompt" placeholder="Paste the exact prompt you used to generate this run…">${esc(u.prompt)}</textarea></div>
           <div class="field"><span class="field-label">Test run video</span>
-            ${videoField}</div>
+            ${videoField}${fieldError(err.video)}</div>
+          <div class="field"><div class="label-row"><span class="field-label">After Effects project</span><span class="tag tag-grey tag-strong">Optional</span></div>
+            ${projectField}</div>
         </section>
         <section class="card form-card" aria-labelledby="br-title">
-          <div class="card-header"><h2 class="card-title" id="br-title">Benchmark results</h2>
-            <span class="spacer"></span><span class="tag tag-grey tag-strong">From local testing</span></div>
+          <div class="card-header"><h2 class="card-title" id="br-title">Benchmark results</h2></div>
           <div class="field-row">
-            <div class="field"><span class="field-label" id="cmp-label">Complete</span>
-              <p class="field-hint">Did the run do everything the prompt asked?</p>${segmented('Complete', 'cmp-label', 'up-complete', ['Pass', 'Fail'], u.complete)}</div>
-            <div class="field"><span class="field-label" id="edit-label">Editable</span>
-              <p class="field-hint">Are text, timing and layers adjustable in AE?</p>${segmented('Editable', 'edit-label', 'up-editable', ['Yes', 'No'], u.editable)}</div>
+            <div class="field"><div class="label-row"><span class="field-label" id="cmp-label">Complete</span>${infoTip('cmp-tip', 'Complete', FIELD_TIPS.Complete)}</div>${segmented('Complete', 'cmp-label', 'up-complete', ['Pass', 'Fail'], u.complete)}${fieldError(err.complete)}</div>
+            <div class="field"><div class="label-row"><span class="field-label" id="edit-label">Editable</span>${infoTip('edit-tip', 'Editable', FIELD_TIPS.Editable)}</div>${segmented('Editable', 'edit-label', 'up-editable', ['Yes', 'No'], u.editable)}${fieldError(err.editable)}</div>
           </div>
           <div class="field-row">
-            <div class="field"><label class="field-label" for="up-fidelity">Fidelity</label>
-              <p class="field-hint" id="fid-hint">Share of requested properties visible in the render</p>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-fidelity">Fidelity</label>${infoTip('fid-hint', 'Fidelity', FIELD_TIPS.Fidelity)}</div>
               <div class="input-affix short"><input class="input ${err.fidelity ? 'is-invalid' : ''}" id="up-fidelity" data-bind="upload.fidelity" value="${esc(u.fidelity)}" inputmode="decimal" placeholder="e.g. 85" autocomplete="off" aria-describedby="fid-hint" ${err.fidelity ? 'aria-invalid="true"' : ''}><span class="affix">%</span></div>
               ${fieldError(err.fidelity)}</div>
-            <div class="field"><label class="field-label" for="up-quality">Quality</label>
-              <p class="field-hint" id="q-hint">Score from your local quality check</p>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-quality">Quality</label>${infoTip('q-hint', 'Quality', FIELD_TIPS.Quality)}</div>
               <div class="input-affix short"><input class="input ${err.quality ? 'is-invalid' : ''}" id="up-quality" data-bind="upload.quality" value="${esc(u.quality)}" inputmode="decimal" placeholder="e.g. 4.2" autocomplete="off" aria-describedby="q-hint" ${err.quality ? 'aria-invalid="true"' : ''}><span class="affix">/ 5</span></div>
               ${fieldError(err.quality)}</div>
           </div>
           <div class="field-row">
-            <div class="field"><div class="label-row"><label class="field-label" for="up-runs-at-level">Runs at level</label><span class="tag tag-grey tag-strong">Auto-filled</span></div>
-              <input class="input ${err.runsAtLevel ? 'is-invalid' : ''}" id="up-runs-at-level" data-bind="upload.runsAtLevel" value="${esc(u.runsAtLevel !== null ? u.runsAtLevel : (u.skills.length ? runsAtLevel(u) : ''))}" placeholder="${u.skills.length ? '' : 'Fills in once you pick a skill'}" inputmode="numeric" autocomplete="off" ${err.runsAtLevel ? 'aria-invalid="true"' : ''}>
-              ${fieldError(err.runsAtLevel)}</div>
-            <div class="field"><div class="label-row"><label class="field-label" for="up-uploaded">Uploaded</label><span class="tag tag-grey tag-strong">Auto-filled</span></div>
-              <div class="date-field ${err.uploaded ? 'is-invalid' : ''}" data-action="open-date">${ic('calendar', 16)}<span class="date-text" id="up-uploaded-text">${esc(uploadedText(u))}</span>
-                <input class="date-native" type="date" id="up-uploaded" data-bind="upload.uploaded" value="${esc(u.uploaded)}" max="${todayIso()}" ${err.uploaded ? 'aria-invalid="true"' : ''}></div>
-              ${fieldError(err.uploaded)}</div>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-runs-at-level">Runs at level</label>${infoTip('ral-tip', 'Runs at level', FIELD_TIPS['Runs at level'])}<span class="tag tag-grey tag-strong">Auto-filled</span></div>
+              <input class="input" id="up-runs-at-level" data-bind="upload.runsAtLevel" value="${esc(u.runsAtLevel !== null ? u.runsAtLevel : (u.skills.length ? runsAtLevel(u) : ''))}" placeholder="${u.skills.length ? '' : 'Fills in once you pick a skill'}" inputmode="numeric" autocomplete="off">
+              </div>
+            <div class="field"><div class="label-row"><label class="field-label" for="up-uploaded">Date uploaded</label><span class="tag tag-grey tag-strong">Auto-filled</span></div>
+              <div class="date-field" data-action="open-date">${ic('calendar', 16)}<span class="date-text" id="up-uploaded-text">${esc(uploadedText(u))}</span>
+                <input class="date-native" type="date" id="up-uploaded" data-bind="upload.uploaded" value="${esc(u.uploaded)}" max="${todayIso()}"></div>
+              </div>
           </div>
         </section>
         <div class="form-footer"><button type="submit" class="btn btn-primary">Review run</button></div>
       </div>
       <aside class="card recorded-card" aria-labelledby="rec-title">
         <h2 class="card-title" id="rec-title">What gets recorded</h2>
-        <dl class="recorded-list" id="recorded-list" aria-live="polite">${recordedList(u)}</dl>
+        <div class="recorded-list" id="recorded-list" aria-live="polite">${recordedList(u)}</div>
       </aside>
     </form>`;
   }
@@ -675,70 +900,64 @@
   function uploadReview(u) {
     const f = fidelityValue(u);
     const q = qualityValue(u);
-    const stars = Math.round(q);
-    return uploadHeader('Review &amp; upload') + `<div class="checks-body">
-      <div class="col">
+    const hasFeedback = u.liked.trim() || u.change.trim();
+    const suggested = u.suggested && u.improved ? u.improved : hasFeedback ? buildSuggestedPrompt(u) : '';
+    const copyBtn = suggested ? '<button type="button" class="link-btn note-copy" data-action="up-copy-prompt">Copy prompt</button>' : '';
+    const notes = [['Original prompt', u.prompt.trim() || 'No prompt added', ''], ['What worked well', u.liked.trim() || '—', ''], ['Areas for improvement', u.change.trim() || '—', ''],
+      ['Suggested prompt', suggested || 'Add feedback to get a suggested prompt.', copyBtn]];
+    const drops = notes.map(([label, text, extra]) => `<details class="note-drop"><summary><span>${label}</span>${ic('chevD', 16)}</summary>
+        <div class="note-body"><div class="prompt-scroll note-text" tabindex="0" aria-label="${label}">${esc(text)}</div>${extra}</div></details>`).join('');
+    return uploadHeader('Review &amp; upload') + `<div class="checks-body review-split">
+      <div class="review-left">
         ${u.video && u.video.url ? realPlayer(u.video) : `<div class="player-card">${videoBlock('up-video', uploadVideoName(u))}${playerBar('up-video', true)}</div>`}
-        <section class="card result-card" aria-labelledby="ri-title">
-          <h2 class="card-title" id="ri-title">Run info</h2>
-          <dl class="info-grid info-grid-auto">
-            <dt>Skill(s)</dt><dd class="tag-row">${u.skills.map(s => tag(s, 'grey')).join('')}</dd><dd></dd>
-            <dt>Level</dt><dd>${levelTag(u.level)}</dd><dd></dd>
-            <dt>Token cost</dt><dd>${tokensLabel(u)} tokens</dd><dd></dd>
-            <dt>Runs at level</dt><dd>${esc(runsAtLevelValue(u))}</dd><dd class="auto">${runsAtLevelEdited(u) ? 'Edited' : 'Automatic'}</dd>
-            <dt>Uploaded</dt><dd>${esc(uploadedLabel(u))}</dd><dd class="auto">${u.uploaded === todayIso() ? 'Automatic' : 'Edited'}</dd>
-          </dl>
-          <div class="divider"></div>
-          <p class="muted" style="font-weight:500">Original prompt</p>
-          <div class="prompt-box">${u.prompt ? esc(u.prompt) : '<span class="muted">No prompt added</span>'}</div>
-        </section>
+        <section class="card review-notes" aria-label="Prompt and feedback">${drops}</section>
       </div>
-      <div class="col">
-        <div class="section-head"><h2 class="card-title">Benchmark results</h2><span class="spacer"></span>${tag('From local testing', 'grey')}</div>
-        <div class="bench-cards">
-          <section class="card bench-card" aria-labelledby="bc-complete">
-            <div class="bench-head"><span class="bench-icon">${ic('target', 18)}</span><h3 id="bc-complete">Complete</h3><span class="spacer"></span>${passTag(u.complete)}</div>
-            <p class="desc">${u.complete === 'Pass' ? 'The run did everything the prompt asked.' : 'The run missed part of what the prompt asked.'}</p>
-          </section>
-          <section class="card bench-card" aria-labelledby="bc-editable">
-            <div class="bench-head"><span class="bench-icon">${ic('layers', 18)}</span><h3 id="bc-editable">Editable</h3><span class="spacer"></span>${passTag(u.editable)}</div>
-            <p class="desc">${u.editable === 'Yes' ? 'Text, timing and layers are adjustable in After Effects.' : 'Text, timing or layers are not adjustable in After Effects.'}</p>
-          </section>
-          <section class="card bench-card" aria-labelledby="bc-fidelity">
-            <div class="bench-head"><span class="bench-icon">${ic('eye', 18)}</span><h3 id="bc-fidelity">Fidelity</h3></div>
-            <p class="bench-value">${f}%</p>
-            <p class="desc">Share of requested properties visible in the render.</p>
-            <div class="meter" role="img" aria-label="Fidelity ${f}%"><span style="width:${Math.min(100, Math.max(0, f))}%"></span></div>
-          </section>
-          <section class="card bench-card" aria-labelledby="bc-quality">
-            <div class="bench-head"><span class="bench-icon">${ic('starOutline', 18)}</span><h3 id="bc-quality">Quality</h3></div>
-            <p class="bench-value">${q} / 5</p>
-            <p class="desc">Score from your local quality check.</p>
-            <span class="stars" role="img" aria-label="${stars} of 5 stars">${Array.from({ length: 5 }, (_, i) => ic(i < stars ? 'star' : 'starOutline', 18)).join('')}</span>
-          </section>
-        </div>
-        <div class="actions-right">
-          <button type="button" class="btn btn-secondary" data-action="up-goto" data-value="1">Back to edit</button>
-          <button type="button" class="btn btn-primary" data-action="up-upload">Upload run</button>
-        </div>
-      </div></div>`;
+      <div class="review-right">
+      <section class="card result-card review-details" aria-labelledby="ri-title">
+        <div class="bench-head"><h3 id="ri-title">Run details</h3></div>
+        <dl class="info-grid info-grid-auto">
+          <dt>Skill(s)</dt><dd class="tag-row skill-fit" data-fit-skills>${u.skills.map(s => tag(s, 'grey')).join('')}<span class="tip-wrap more-wrap" hidden><span class="tag tag-grey tag-more" tabindex="0" aria-describedby="tip-rv-more"></span><span class="tooltip" role="tooltip" id="tip-rv-more"></span></span></dd>
+          <dt>Level</dt><dd>${levelTag(u.level)}</dd><dd></dd>
+          <dt>Token cost</dt><dd>${tokensLabel(u)} tokens</dd><dd></dd>
+          <dt>AE project</dt><dd class="file-name-cell" title="${esc(u.project ? u.project.name : '')}">${u.project ? esc(u.project.name) : '<span class="muted">None added</span>'}</dd><dd></dd>
+          <dt>Runs at level</dt><dd>${esc(runsAtLevelValue(u))}</dd><dd class="auto">${runsAtLevelEdited(u) ? 'Edited' : 'Automatic'}</dd>
+          <dt>Uploaded</dt><dd>${esc(uploadedLabel(u))}</dd><dd class="auto">${u.uploaded === todayIso() ? 'Automatic' : 'Edited'}</dd>
+        </dl>
+        <div class="bench-head review-subhead"><h3 id="br-title">Benchmark results</h3></div>
+        <dl class="info-grid" aria-labelledby="br-title">
+          <dt>Complete</dt><dd>${passTag(u.complete)}</dd>
+          <dt>Editable</dt><dd>${passTag(u.editable)}</dd>
+          <dt>Fidelity</dt><dd>${esc(f + '%')}</dd>
+          <dt>Quality</dt><dd>${esc(q + ' / 5')}</dd>
+        </dl>
+      </section>
+      <div class="actions-right review-actions">
+        <button type="button" class="btn btn-secondary" data-action="up-goto" data-value="2" ${u.saving ? 'disabled' : ''}>Back</button>
+        <button type="button" class="btn btn-primary${u.saving ? ' is-busy' : ''}" data-action="up-upload" ${u.saving ? 'disabled aria-busy="true"' : ''}>${u.saving ? `<span class="btn-spinner" aria-hidden="true"></span>Uploading video…` : 'Upload run'}</button>
+      </div>
+      </div>
+    </div>`;
   }
 
+  // Comparison: play the real videos (the new run's signed URL, or the local file it was uploaded from).
+  function cmpPlayer(url, r, id) {
+    return url ? realPlayer({ url, name: r.file, duration: Number.parseFloat(r.duration) || null }) : `<div class="player-card">${videoBlock(id, r.file)}${playerBar(id)}</div>`;
+  }
   function uploadCompare(u) {
     const run = findRun(u.runId);
     const target = findRun(u.compareId);
-    return uploadHeader('Quality check') + `
-      <h2 class="question">Is the new run better than your current best?</h2>
-      <p class="note">${ic('info', 16)} Your pick sets the best version for this skill and level. Each comparison also helps refine the quality rubric, so future runs are scored more like your team would score them.</p>
+    return uploadHeader('Comparison') + `
+      <h2 class="question">${target.best ? 'Is the new run better than your current best?' : 'Which run is better?'}</h2>
+      <p class="note">${ic('info', 16)} Your pick sets the best version for this skill and level.</p>
       <div class="compare-grid">
-        <section class="card compare-card" aria-label="Current best">
-          <div class="compare-head">${tag('Current best', 'green')}<span class="name">${esc(target.file)}</span><span class="meta">v${target.version} · ${esc(target.quality)} · ${esc(target.tokens)} tokens</span></div>
-          ${videoBlock('cmp-best', '')}${playerBar('cmp-best')}
-          <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="best">Keep current best</button>
+        <section class="card compare-card" aria-label="${target.best ? 'Current best' : 'Earlier run'}">
+          <div class="compare-head">${tag(target.best ? 'Current best' : 'Earlier run', target.best ? 'green' : 'grey')}<span class="name">${esc(target.file)}</span><span class="meta">${esc(target.quality)}</span></div>
+          ${cmpPlayer(target.videoUrl, target, 'cmp-best')}
+          <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="best">${target.best ? 'Keep current best' : 'Choose this run as Best'}</button>
         </section>
         <section class="card compare-card" aria-label="New run">
-          <div class="compare-head">${tag('New run', 'brand')}<span class="name">${esc(run.file)}</span><span class="meta">v${run.version} · ${esc(run.quality)} · ${esc(run.tokens)} tokens</span></div>
-          ${videoBlock('cmp-new', '')}${playerBar('cmp-new')}
+          <div class="compare-head">${tag('New run', 'brand')}<span class="name">${esc(run.file)}</span><span class="meta">${esc(run.quality)}</span></div>
+          ${cmpPlayer(run.videoUrl || (u.video && u.video.url), run, 'cmp-new')}
           <button type="button" class="btn btn-primary btn-block" data-action="up-pick" data-value="new">New run is better</button>
         </section>
       </div>`;
@@ -746,17 +965,17 @@
 
   function uploadFeedback(u) {
     const run = findRun(u.runId);
-    const original = (run && run.prompt) || D.defaultPrompt;
+    const original = (run && run.prompt) || u.prompt.trim() || 'No original prompt recorded.';
     return uploadHeader('Feedback') + `
       <section class="card feedback-card" aria-labelledby="fb-title">
-        <h2 class="card-title" id="fb-title">Your feedback</h2>
-        <div class="field"><label class="field-label" for="up-liked">What do you like about this run?</label>
-          <textarea class="textarea sm" id="up-liked" data-bind="upload.liked" placeholder="e.g. ${esc(D.feedbackExample.liked)}">${esc(u.liked)}</textarea></div>
-        <div class="field"><label class="field-label" for="up-change">What don't you like, or what should change?</label>
-          <textarea class="textarea sm" id="up-change" data-bind="upload.change" placeholder="e.g. ${esc(D.feedbackExample.change)}">${esc(u.change)}</textarea></div>
+        <div class="suggest-head"><h2 class="card-title" id="fb-title">Your feedback</h2>${tag('Optional', 'grey')}</div>
+        <div class="field"><label class="field-label" for="up-liked">What worked well in this run?</label>
+          <textarea class="textarea sm" id="up-liked" data-bind="upload.liked">${esc(u.liked)}</textarea></div>
+        <div class="field"><label class="field-label" for="up-change">What areas need improvement?</label>
+          <textarea class="textarea sm" id="up-change" data-bind="upload.change">${esc(u.change)}</textarea></div>
         <div class="actions-right">
-          <button type="button" class="btn btn-secondary" id="up-suggest" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''} ${u.change.trim() ? '' : 'disabled'} title="${u.change.trim() ? '' : 'Add what should change first'}">Suggest prompt (optional)</button>
-          <button type="button" class="btn btn-primary" data-action="up-save">Save</button></div>
+          <button type="button" class="btn btn-secondary" id="up-suggest" data-action="up-suggest" ${u.suggested ? 'aria-pressed="true"' : ''} ${u.change.trim() ? '' : 'disabled'} title="${u.change.trim() ? '' : 'Add areas for improvement first'}">${u.suggested ? 'Refresh suggested prompt' : 'Suggest prompt'}</button>
+          <button type="button" class="btn btn-primary" data-action="up-goto" data-value="3">Continue to review</button></div>
       </section>
       ${u.suggested ? `<section class="card feedback-card" aria-labelledby="sp-title" id="suggested">
         <div class="suggest-head"><span class="suggest-icon">${ic('sparkle', 16)}</span><h2 class="card-title" id="sp-title">Suggested prompt</h2>${tag('Optional', 'grey')}</div>
@@ -765,7 +984,10 @@
           ${u.editingPrompt
             ? `<textarea class="prompt-improved" id="up-improved" data-bind="upload.improved">${esc(u.improved)}</textarea>`
             : `<div class="prompt-improved" id="up-improved">${esc(u.improved)}</div>`}</div>
-        <div class="field"><p class="label-xs">What changed</p><div class="tag-row">${D.promptChanges.map(t => tag(t, 'brand')).join('')}</div></div>
+        <div class="field"><p class="label-xs">Feedback used</p><div class="tag-row">${[
+          ...(u.liked.trim() ? [`Keep: ${u.liked.trim()}`] : []),
+          ...(u.change.trim() ? [`Change: ${u.change.trim()}`] : [])
+        ].map(t => tag(t, 'brand')).join('')}</div></div>
         <div class="actions-right">
           <button type="button" class="btn btn-secondary" data-action="up-edit-prompt">${u.editingPrompt ? 'Done editing' : 'Edit prompt'}</button>
           <button type="button" class="btn btn-primary" data-action="up-copy-prompt">Copy prompt</button></div>
@@ -775,45 +997,120 @@
 
   /* --------------------------------------------------------------- modals */
 
-  function runModal(r, context) {
-    const archive = context === 'archive';
+  // Editing an uploaded run (details card). Only the benchmark results, the original
+  // prompt and the feedback can change. Skills, level, version, token cost and the video
+  // stay read-only and are never sent in the update (skills/level drive best-run picks).
+  function startRunEdit(r) {
+    const num = v => { const n = Number.parseFloat(String(v)); return Number.isFinite(n) ? String(n) : ''; }; // "85%" → 85, "4 / 5" → 4
+    state.runEdit = {
+      id: r.id, v: 0, saving: false, errors: {},
+      prompt: r.prompt || '', complete: r.complete === 'Fail' ? 'Fail' : 'Pass', editable: r.editable === 'No' ? 'Fail' : 'Pass',
+      fidelity: num(r.fidelity), quality: num(r.quality), liked: r.liked || '', change: r.change || ''
+    };
+  }
+  function runEditInput(ed, key, label, attrs = '') {
+    return `<input class="input ${ed.errors[key] ? 'is-invalid' : ''}" id="re-${key}" data-run-edit="${key}" value="${esc(ed[key])}" aria-label="${label}" autocomplete="off" ${ed.errors[key] ? 'aria-invalid="true"' : ''} ${attrs}>`;
+  }
+  async function saveRunEdit() {
+    const ed = state.runEdit;
+    const run = ed && findRun(ed.id);
+    if (!run || ed.saving) return;
+    const errors = {};
+    const f = toNumber(ed.fidelity), q = toNumber(ed.quality);
+    if (isNaN(f)) errors.fidelity = 'Enter the fidelity score.'; else if (f < 0 || f > 100) errors.fidelity = 'Fidelity is a percentage from 0 to 100.';
+    if (isNaN(q)) errors.quality = 'Enter the quality score.'; else if (q < 0 || q > 5) errors.quality = 'Quality is a score from 0 to 5.';
+    ed.errors = errors; ed.v++;
+    if (Object.keys(errors).length) { renderModal(); const el = $('#re-' + Object.keys(errors)[0]); if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } return; }
+    ed.saving = true; renderModal();
+    try {
+      await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(run.id)}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify({
+          original_prompt: ed.prompt.trim(),
+          complete: ed.complete === 'Pass', editable: ed.editable === 'Pass', fidelity_percent: f, quality_score: q,
+          liked_feedback: ed.liked.trim(), change_feedback: ed.change.trim()
+        })
+      });
+      Object.assign(run, {
+        prompt: ed.prompt.trim(),
+        complete: ed.complete, editable: ed.editable === 'Pass' ? 'Yes' : 'No', fidelity: `${f}%`, quality: `${q} / 5`,
+        liked: ed.liked.trim(), change: ed.change.trim()
+      });
+      state.runEdit = null;
+      refreshSkillStats();
+      render(); renderModal();
+      toast('Run updated');
+    } catch (error) {
+      ed.saving = false; ed.v++; renderModal();
+      toast(`Could not save changes: ${error.message || 'try again.'}`);
+    }
+  }
+
+  // Same text the upload Feedback step suggests: the original prompt plus the feedback. Built here, not stored.
+  function runSuggestedPrompt(r) {
+    const liked = r.liked && r.liked !== '—' ? r.liked : '';
+    const change = r.change && r.change !== '—' ? r.change : '';
+    if (!liked.trim() && !change.trim()) return '';
+    return buildSuggestedPrompt({ prompt: r.prompt || '', liked, change });
+  }
+  // Run details card: one scrolling column, for viewing and for editing (ed set).
+  function runModalView(r, archive, ed) {
+    const suggested = runSuggestedPrompt(r);
+    const copyBtn = suggested ? '<button type="button" class="link-btn note-copy" data-action="run-copy-prompt">Copy prompt</button>' : '';
+    const player = r.videoUrl ? realPlayer({ url: r.videoUrl, name: r.file, duration: Number.parseFloat(r.duration) || null }) : `<div class="player-card">${videoBlock('m-' + r.id, r.file)}${playerBar('m-' + r.id, true)}</div>`;
+    const head = `<div class="modal-title-row"><h2 class="modal-title" id="modal-title">${esc(r.file)}</h2>
+        ${ed ? '<span class="tag tag-brand">Editing</span>' : `<button type="button" class="btn btn-secondary btn-sm modal-edit" data-action="run-edit">${ic('pencil', 14)} Edit</button>`}
+        <button type="button" class="close-btn" data-action="close-modal" aria-label="Close">${ic('x', 20)}</button></div>
+      <p class="muted">Uploaded ${fmtLong(r.date)} · ${esc(r.time)}</p>`;
+    const meta = `<dl class="meta-grid">
+        <dt>Skills</dt><dd>${r.skills.map(s => tag(s, 'grey')).join('')}</dd>
+        <dt>Level</dt><dd>${levelTag(r.level)}${r.best ? bestTag() : ''}</dd>
+        <dt>Token cost</dt><dd>${esc(r.tokens)}${archive && r.tokens !== '—' ? ' tokens' : ''}${archive && r.cost && r.cost !== '—' ? ' · ' + esc(r.cost) : ''}</dd>
+        <dt>AE project</dt><dd>${r.projectKey
+          ? `<button type="button" class="link-btn project-link" data-action="download-project" data-id="${esc(r.id)}" title="Download ${esc(r.projectName || 'After Effects project')}">${ic('download', 14)}<span>${esc(r.projectName || 'After Effects project')}</span></button>`
+          : '<span class="muted">None added</span>'}</dd>
+      </dl>`;
+    const benchGrid = `<div class="bench-grid">
+        <div class="bench"><p class="k">Completion</p><p class="v">${esc(r.complete)}</p></div>
+        <div class="bench"><p class="k">Fidelity</p><p class="v">${esc(r.fidelity)}</p></div>
+        <div class="bench"><p class="k">Editability</p><p class="v">${r.editable === 'Yes' ? 'Pass' : r.editable === 'No' ? 'Fail' : esc(r.editable)}</p></div>
+        <div class="bench"><p class="k">Quality</p><p class="v">${esc(r.quality)}</p></div>
+      </div>`;
+    const notes = [['Original prompt', r.prompt || 'No prompt recorded', ''], ['What worked well', r.liked || '—', ''], ['Areas for improvement', r.change || '—', ''],
+      ['Suggested prompt', suggested || 'Add feedback to get a suggested prompt.', copyBtn]];
+    const drops = notes.map(([label, text, extra]) => `<details class="note-drop"><summary><span>${label}</span>${ic('chevD', 16)}</summary>
+        <div class="note-body"><div class="prompt-scroll note-text" tabindex="0" aria-label="${label}">${esc(text)}</div>${extra}</div></details>`).join('');
+    const actions = `<div class="modal-actions">
+        ${r.videoUrl ? `<a class="btn btn-secondary" href="${esc(videoDownloadUrl(r.videoUrl, r.file))}" download="${esc(r.file)}" rel="noreferrer">Download video</a>` : `<button type="button" class="btn btn-secondary" disabled>Video unavailable</button>`}
+        ${archive ? `<button type="button" class="btn btn-danger-outline" data-action="delete-run" data-id="${r.id}">${ic('trash', 16)} Delete</button>` : `<a class="btn btn-primary" href="#/archive/${r.id}">Open in archive</a>`}
+      </div>`;
+    let content;
+    if (ed) {
+      const passFail = (key, l) => `<div class="segmented re-seg" role="radiogroup" aria-label="${l}">${['Pass', 'Fail'].map(o =>
+        `<button type="button" role="radio" aria-checked="${ed[key] === o}" data-action="run-edit-set" data-key="${key}" data-value="${o}">${o}</button>`).join('')}</div>`;
+      const area = (key, l, rows) => `<label class="label-xs" for="re-${key}">${l}</label><textarea class="input re-text" id="re-${key}" data-run-edit="${key}" rows="${rows}">${esc(ed[key])}</textarea>`;
+      content = `<p class="label-xs" id="re-start">Benchmark results</p><div class="bench-grid">
+          <div class="bench"><p class="k">Completion</p>${passFail('complete', 'Completion')}</div>
+          <div class="bench"><label class="k" for="re-fidelity">Fidelity</label><div class="input-affix">${runEditInput(ed, 'fidelity', 'Fidelity', 'inputmode="decimal" placeholder="e.g. 85"')}<span class="affix">%</span></div>${fieldError(ed.errors.fidelity)}</div>
+          <div class="bench"><p class="k">Editability</p>${passFail('editable', 'Editability')}</div>
+          <div class="bench"><label class="k" for="re-quality">Quality</label><div class="input-affix">${runEditInput(ed, 'quality', 'Quality', 'inputmode="decimal" placeholder="e.g. 4.2"')}<span class="affix">/ 5</span></div>${fieldError(ed.errors.quality)}</div>
+        </div>
+        ${area('prompt', 'Original prompt', 3)}${area('liked', 'What worked well', 3)}${area('change', 'Areas for improvement', 3)}
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-action="run-edit-cancel" ${ed.saving ? 'disabled' : ''}>Cancel</button>
+          <button type="button" class="btn btn-primary" data-action="run-edit-save" ${ed.saving ? 'disabled' : ''}>${ed.saving ? 'Saving…' : 'Save changes'}</button>
+        </div>`;
+    } else {
+      content = `<p class="label-xs">Benchmark results</p>${benchGrid}<div class="stack-drops">${drops}</div>${actions}`;
+    }
+    const body = `<div class="stack-col${ed ? ' is-editing' : ''}">${head}${player}${meta}${content}</div>
+      <button type="button" class="scroll-hint" data-action="run-scroll-more" tabindex="-1" aria-hidden="true">More below ${ic('chevD', 14)}</button>`;
     return `<div class="scrim" data-action="scrim">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1" id="modal">
-        <div class="modal-player">
-          ${videoBlock('m-' + r.id, r.file, { cls: '' })}
-          ${playerBar('m-' + r.id, true)}
-          <div class="modal-notes">
-            <p class="k">What you liked</p><p class="v">${esc(r.liked || '—')}</p>
-            <p class="k">What to change</p><p class="v">${esc(r.change || '—')}</p>
-          </div>
-        </div>
-        <div class="modal-meta">
-          <div class="modal-title-row"><h2 class="modal-title" id="modal-title">${esc(r.file)}</h2>
-            <button type="button" class="close-btn" data-action="close-modal" aria-label="Close">${ic('x', 20)}</button></div>
-          <p class="muted">Uploaded ${fmtLong(r.date)} · ${esc(r.time)}</p>
-          <dl class="meta-grid">
-            <dt>Skills</dt><dd>${r.skills.map(s => tag(s, 'grey')).join('')}</dd>
-            <dt>Level</dt><dd>${levelTag(r.level)}</dd>
-            <dt>Version</dt><dd>v${r.version}${r.best ? bestTag() : ''}</dd>
-            <dt>Token cost</dt><dd>${esc(r.tokens)}${archive ? ' tokens · ' + esc(r.cost) : ''}</dd>
-          </dl>
-          <p class="label-xs">Original prompt</p>
-          <div class="prompt-scroll-wrap"><div class="prompt-scroll" tabindex="0" aria-label="Original prompt">${esc(r.prompt || 'No prompt recorded')}</div></div>
-          <p class="label-xs">Benchmark results</p>
-          <div class="bench-grid">
-            <div class="bench"><p class="k">Completion</p><p class="v">${esc(r.complete)}</p></div>
-            <div class="bench"><p class="k">Fidelity</p><p class="v">${esc(r.fidelity)}</p></div>
-            <div class="bench"><p class="k">Editability</p><p class="v">${r.editable === 'Yes' ? 'Pass' : r.editable === 'No' ? 'Fail' : esc(r.editable)}</p></div>
-            <div class="bench"><p class="k">Quality</p><p class="v">${esc(r.quality)}</p></div>
-          </div>
-          <div class="modal-actions">
-            <button type="button" class="btn btn-secondary" data-action="download" data-id="${r.id}">Download</button>
-            ${archive
-              ? `<button type="button" class="btn btn-danger-outline" data-action="delete-run" data-id="${r.id}">${ic('trash', 16)} Delete</button>`
-              : `<a class="btn btn-primary" href="#/archive/${r.id}">Open in archive</a>`}
-          </div>
-        </div>
-      </div></div>`;
+      <div class="modal modal-stack" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1" id="modal">${body}</div></div>`;
+  }
+  function runModal(r, context) {
+    const ed = state.runEdit && state.runEdit.id === r.id ? state.runEdit : null;
+    return runModalView(r, context === 'archive', ed);
   }
 
   function confirmDialog(c) {
@@ -835,13 +1132,51 @@
 
   let lastFocusBeforeModal = null;
 
+  const readyStills = new Map(); // video URL -> thumbnail <video> already showing its 3-second frame
+
+  let redrawing = false; // true while render() swaps the page content
   function render() {
+    if (state.authUser) refreshSkillStats();
+    const view = $('#view');
+    const app = $('#app');
+    if (!state.authUser && state.authRestoring) { // signed in earlier in this tab: reload data, skip the sign-in card
+      app.classList.add('auth-gate');
+      view.innerHTML = '<section class="auth-shell"><p class="muted" role="status">Loading dashboard…</p></section>';
+      return;
+    }
+    if (!state.authUser) {
+      app.classList.add('auth-gate');
+      view.innerHTML = `<section class="auth-shell"><div class="card auth-card">
+        <h1 class="auth-logo"><svg width="27" height="22" viewBox="0 0 27 22" fill="currentColor" aria-hidden="true"><path d="M4.49167 0H26.3607V12.3095L22.3012 16.1071V6.02381H4.49167V0Z"/><path d="M0.0392857 10.0833L4.09881 6.0238V16.2381H22.0393V22H0.0392857V10.0833Z"/></svg><span aria-hidden="true">Aspect</span><span class="visually-hidden">Sign in to Aspect</span></h1>
+        <p class="muted auth-sub">Use your approved dashboard account or ask an admin to add you.</p>
+        ${state.authError ? `<p class="field-error" role="alert">${esc(state.authError)}</p>` : ''}
+        <form id="sign-in-form" class="auth-form">
+          <label class="field-label" for="auth-email">Email</label>
+          <input class="input" id="auth-email" name="email" type="email" autocomplete="username" required>
+          <label class="field-label" for="auth-password">Password</label>
+          <input class="input" id="auth-password" name="password" type="password" autocomplete="current-password" required>
+          <button class="btn btn-primary" type="submit" ${state.authLoading ? 'disabled' : ''}>${state.authLoading ? 'Signing in…' : 'Sign in'}</button>
+        </form>
+      </div></section>`;
+      renderModal();
+      return;
+    }
+    app.classList.remove('auth-gate');
     const { page } = state.route;
     const active = document.activeElement;
     const focusId = active && active.id;
     const sel = active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
-    const view = $('#view');
-    view.innerHTML = VIEWS[page]();
+    // Replacing the view removes the focused field, which fires its focusout; that
+    // isn't the person leaving the field, so the Per page check below skips it.
+    redrawing = true;
+    try { view.innerHTML = VIEWS[page](); } finally { redrawing = false; }
+    // Reuse archive thumbnails that already show their 3-second frame, so filtering or
+    // coming back to the page doesn't reload every video (which made the grid flicker).
+    view.querySelectorAll('video.vcard-still[data-src]').forEach(v => {
+      const kept = readyStills.get(v.dataset.src);
+      if (kept && kept !== v) { v.replaceWith(kept); return; }
+      if (stillObserver) stillObserver.observe(v); else v.src = v.dataset.src;
+    });
     if (focusId) {
       const el = document.getElementById(focusId);
       if (el && el !== document.activeElement && view.contains(el)) {
@@ -852,8 +1187,161 @@
     document.querySelectorAll('[data-nav]').forEach(a => {
       if (a.dataset.nav === NAV_FOR[page]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    $('#app').classList.toggle('no-sidebar', page === 'runs');
+    const signOut = $('#sign-out');
+    if (signOut) signOut.hidden = false;
+    balanceSkillsTable();
+    fitSkillRows();
     renderModal();
+  }
+
+  // Skill rows that must stay one line: show as many skills as fit, then "+N"
+  // (hover or focus lists the rest). Re-measured after each render and on resize.
+  function fitSkillRows() {
+    document.querySelectorAll('[data-fit-skills]').forEach(row => {
+      const tags = [...row.querySelectorAll(':scope > .tag')];
+      const more = row.querySelector('.more-wrap');
+      tags.forEach(t => { t.hidden = false; });
+      more.hidden = true;
+      const fits = () => row.scrollWidth <= row.clientWidth + 1;
+      if (fits()) return;
+      more.hidden = false;
+      let shown = tags.length;
+      while (shown > 1) {
+        tags[--shown].hidden = true;
+        const rest = tags.slice(shown).map(t => t.textContent);
+        const pill = more.querySelector('.tag-more');
+        pill.textContent = '+' + rest.length;
+        pill.setAttribute('aria-label', `${rest.length} more skill${rest.length === 1 ? '' : 's'}`);
+        more.querySelector('.tooltip').innerHTML = '<b>Also tested</b>' + rest.map(n => `<span>${esc(n)}</span>`).join('');
+        if (fits()) break;
+      }
+    });
+  }
+
+  // Evaluating skills: size each column to its content, then share the leftover width
+  // equally so the gaps between columns come out even. Layout only; no data involved.
+  function balanceSkillsTable() {
+    const table = document.querySelector('.skills-table');
+    if (!table || !table.tHead) return;
+    const ths = [...table.tHead.rows[0].cells];
+    ths.forEach(th => { th.style.width = ''; });
+    table.style.width = 'auto'; table.style.minWidth = '0';
+    const natural = ths.map(th => th.getBoundingClientRect().width);
+    table.style.width = ''; table.style.minWidth = '';
+    const spare = table.parentElement.clientWidth - natural.reduce((a, b) => a + b, 0);
+    if (spare <= 0) return;
+    ths.forEach((th, i) => { th.style.width = `${natural[i] + spare / ths.length}px`; });
+  }
+
+  // Per-skill numbers on Evaluating skills, worked out from the runs. Called on every
+  // render, so uploads, deletes and restores show up without reloading the page.
+  function refreshSkillStats() {
+    state.skills.forEach(skill => {
+      const related = state.runs.filter(run => !run.deleted && run.skillIds && run.skillIds.includes(skill.id));
+      const qualities = related.map(run => Number.parseFloat(run.quality)).filter(Number.isFinite);
+      const costs = related.map(run => run.cost === '—' ? NaN : Number(run.cost.replace('$', ''))).filter(Number.isFinite);
+      const latest = related.reduce((a, run) => (!a || run.date > a.date ? run : a), null);
+      Object.assign(skill, {
+        tests: String(related.length).padStart(3, '0'), // shown as 001, 011, 123
+        levels: Array.from(new Set(related.map(run => run.level))),
+        best: qualities.length ? `${Math.max(...qualities).toFixed(1)} / 5` : '—',
+        cost: costs.length ? `$${(costs.reduce((a, b) => a + b, 0) / costs.length).toFixed(2)}` : '—',
+        last: latest ? fmtShort(latest.date) : '—'
+      });
+    });
+  }
+
+  async function loadDashboardData(user) {
+    const api = window.ASPECT_SUPABASE;
+    const ownMembership = await api.request(`rest/v1/dashboard_members?select=user_id&user_id=eq.${encodeURIComponent(user.id)}`);
+    if (!Array.isArray(ownMembership) || !ownMembership.length) {
+      throw new Error('Your account is not on the dashboard member list yet. Ask an admin to add it.');
+    }
+
+    const [skillRows, runRows, links, bestRows] = await Promise.all([
+      api.request('rest/v1/skills?select=*&deleted_at=is.null&order=name.asc'),
+      api.request('rest/v1/test_runs?select=*&order=uploaded_at.desc'),
+      api.request('rest/v1/run_skills?select=run_id,skill_id,skill_version'),
+      api.request('rest/v1/best_runs?select=skill_id,level,run_id')
+    ]);
+    const skillNames = new Map(skillRows.map(s => [s.id, s.name]));
+    const skillLinks = new Map();
+    links.forEach(link => {
+      if (!skillLinks.has(link.run_id)) skillLinks.set(link.run_id, []);
+      skillLinks.get(link.run_id).push(link);
+    });
+    const bestIds = new Set(bestRows.map(row => row.run_id));
+    const runs = runRows.map(row => {
+      const runLinks = skillLinks.get(row.id) || [];
+      const uploaded = new Date(row.uploaded_at);
+      const deletedAt = row.deleted_at ? new Date(row.deleted_at) : null;
+      return {
+        id: row.id,
+        file: row.file_name,
+        skills: runLinks.map(link => skillNames.get(link.skill_id)).filter(Boolean),
+        skillIds: runLinks.map(link => link.skill_id),
+        version: row.version,
+        level: row.level,
+        runsAtLevel: '—',
+        complete: row.complete == null ? '—' : row.complete ? 'Pass' : 'Fail',
+        fidelity: `${Number(row.fidelity_percent)}%`,
+        editable: row.editable == null ? '—' : row.editable ? 'Yes' : 'No',
+        quality: `${Number(row.quality_score)} / 5`,
+        best: bestIds.has(row.id),
+        tokens: row.token_count == null ? '—' : Number(row.token_count).toLocaleString('en-US'),
+        cost: row.cost_usd == null ? '—' : `$${Number(row.cost_usd).toFixed(2)}`,
+        duration: row.duration_seconds == null ? '0:00' : fmtDuration(Number(row.duration_seconds)),
+        date: uploaded.toISOString().slice(0, 10),
+        time: nowTime(uploaded),
+        prompt: row.original_prompt,
+        liked: row.liked_feedback || '',
+        change: row.change_feedback || '',
+        deleted: Boolean(deletedAt),
+        daysLeft: deletedAt ? Math.max(0, Math.ceil((deletedAt.getTime() + 30 * 86400000 - Date.now()) / 86400000)) : null,
+        storageKey: row.video_storage_key,
+        // Older runs have no project attachment.
+        projectKey: row.project_storage_key || null,
+        projectName: row.project_file_name || null
+      };
+    });
+    recountRunsAtLevel(runs);
+    // One request signs every video link (any it misses are signed one by one), while the
+    // thumbnails this browser saved before load alongside.
+    const keys = [...new Set(runs.map(r => r.storageKey).filter(Boolean))];
+    const [signed] = await Promise.all([api.signedVideoUrls(keys).catch(() => ({})), loadThumbCache(keys)]);
+    await Promise.all(runs.map(async run => {
+      if (!run.storageKey) return;
+      if (signed[run.storageKey]) { run.videoUrl = signed[run.storageKey]; return; }
+      try { run.videoUrl = await api.signedVideoUrl(run.storageKey); } catch { run.videoUrl = null; }
+    }));
+    state.skills = skillRows.map(skill => ({
+      id: skill.id,
+      name: skill.name,
+      skillType: skill.skill_type,
+      desc: skill.description || '',
+      status: skill.status
+    }));
+    state.runs = runs;
+    refreshSkillStats();
+  }
+
+  async function submitSignIn(form) {
+    const data = new FormData(form);
+    state.authLoading = true;
+    state.authError = '';
+    render();
+    try {
+      const user = await window.ASPECT_SUPABASE.signIn(String(data.get('email')).trim(), String(data.get('password')));
+      await loadDashboardData(user);
+      state.authUser = user;
+      render();
+    } catch (error) {
+      await window.ASPECT_SUPABASE.signOut().catch(() => {});
+      state.authError = error.message || 'Sign-in could not be completed.';
+    } finally {
+      state.authLoading = false;
+      render();
+    }
   }
 
   // The run modal and the confirm dialog live in separate layers so opening
@@ -882,11 +1370,33 @@
     root.hidden = false; document.body.style.overflow = 'hidden';
 
     const runLayer = layer(root, 'run');
-    const runKey = showRun ? run.id + '|' + page : '';
+    const ed = state.runEdit && showRun && state.runEdit.id === run.id ? state.runEdit : null;
+    const runKey = showRun ? run.id + '|' + page + (ed ? '|edit' + ed.v : '') : '';
     if (runLayer.dataset.key !== runKey) {
+      // Same run, only switching between viewing and editing: keep the loaded video (and
+      // where it's playing) and don't replay the pop-in, so the card doesn't flash.
+      const oldKey = runLayer.dataset.key || '', base = showRun ? run.id + '|' + page : null;
+      const sameRun = !!base && (oldKey === base || oldKey.startsWith(base + '|'));
+      const keptCard = sameRun ? runLayer.querySelector('.modal .player-card') : null;
+      const oldModal = sameRun ? runLayer.querySelector('#modal') : null;
+      const keptScroll = oldModal ? oldModal.scrollTop : 0; // stay where the reader was
       runLayer.innerHTML = showRun ? runModal(run, page === 'archive' ? 'archive' : 'run') : '';
+      if (keptScroll) { const m = runLayer.querySelector('#modal'); if (m) m.scrollTop = keptScroll; }
       runLayer.dataset.key = runKey;
-      if (showRun && !state.confirm) { const m = $('#modal'); m && m.focus(); }
+      if (keptCard) {
+        const fresh = runLayer.querySelector('.modal .player-card');
+        const src = el => { const v = el && el.querySelector('video'); return v ? v.getAttribute('src') : null; };
+        if (fresh && src(fresh) === src(keptCard)) fresh.replaceWith(keptCard);
+        const scrim = runLayer.querySelector('.scrim'); scrim && scrim.classList.add('no-anim');
+      }
+      if (showRun && !state.confirm && !ed) { const m = $('#modal'); m && m.focus(); }
+      if (showRun) {
+        alignRunCard();
+        const modalEl = runLayer.querySelector('#modal'); // measure again once the pop-in animation settles
+        if (modalEl) modalEl.addEventListener('animationend', alignRunCard, { once: true });
+        const card = runLayer.querySelector('.modal .player-card'); // and if the player resizes
+        if (card && window.ResizeObserver) { runCardObserver && runCardObserver.disconnect(); runCardObserver = new ResizeObserver(() => alignRunCard()); runCardObserver.observe(card); }
+      } else if (runCardObserver) { runCardObserver.disconnect(); runCardObserver = null; }
     }
 
     const confirmLayer = layer(root, 'confirm');
@@ -915,6 +1425,7 @@
     const prev = state.route;
     state.route = parseRoute();
     state.openMenu = null;
+    if (state.runEdit && state.runEdit.id !== state.route.id) state.runEdit = null;
     if (prev.page !== state.route.page) {
       if (state.route.page !== 'skills') state.skillsEdit = null;
       render();
@@ -938,16 +1449,84 @@
 
   function askConfirm(c) { state.confirm = c; renderModal(); }
 
-  function deleteRun(r) {
-    r.deleted = true; r.daysLeft = 30;
-    toast(`Moved ${r.file} to Recently deleted`, { label: 'Undo', fn: () => { r.deleted = false; r.daysLeft = null; render(); } });
+  async function setRunDeleted(r, deleted) {
+    const deletedAt = deleted ? new Date().toISOString() : null;
+    await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(r.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ deleted_at: deletedAt })
+    });
+    r.deleted = deleted;
+    r.daysLeft = deleted ? 30 : null;
+    recountRunsAtLevel();
+    render();
+  }
+
+  async function deleteRun(r) {
+    try {
+      await setRunDeleted(r, true);
+      toast(`Moved ${r.file} to Recently deleted`, { label: 'Undo', fn: () => setRunDeleted(r, false).catch(error => toast(`Could not restore run: ${error.message}`)) });
+    } catch (error) {
+      toast(`Could not delete run: ${error.message || 'try again.'}`);
+    }
+  }
+
+  async function permanentlyDeleteRun(r) {
+    if (r.projectKey) await window.ASPECT_SUPABASE.deleteProject(r.projectKey);
+    if (r.storageKey) await window.ASPECT_SUPABASE.deleteVideo(r.storageKey);
+    await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+    state.runs = state.runs.filter(item => item.id !== r.id);
+    recountRunsAtLevel();
+    render();
+    toast(`${r.file} deleted permanently`);
+  }
+
+  // Run details card (view mode): the Original prompt box ends level with the bottom of the video, and
+  // "What worked well" starts level with "Benchmark results". Layout only.
+  let runCardObserver = null;
+  // One-column card: show "More below" until the reader reaches the bottom.
+  function watchRunScroll(modal) {
+    const update = () => modal.classList.toggle('at-bottom', modal.scrollTop + modal.clientHeight >= modal.scrollHeight - 8);
+    if (!modal.dataset.scrollWatch) {
+      modal.dataset.scrollWatch = '1';
+      modal.addEventListener('scroll', update, { passive: true });
+      modal.addEventListener('toggle', update, true); // a dropdown opening or closing changes the height
+    }
+    update();
+  }
+  // Browsers ignore a link's download attribute for files on another site (the videos live in
+  // Supabase storage), so ask storage to send the file as an attachment under the run's name.
+  function videoDownloadUrl(url, name) {
+    try { const u = new URL(url); u.searchParams.set('download', name || ''); return u.toString(); } catch (e) { return url; }
+  }
+  // Scroll el to top over ms, fast at first and slowing gently into place (ease-out quint).
+  // Stops if the reader scrolls or the card is replaced.
+  function easeScroll(el, top, ms) {
+    const from = el.scrollTop, dist = Math.min(top, el.scrollHeight - el.clientHeight) - from;
+    if (Math.abs(dist) < 2) return;
+    let stopped = false; const stop = () => { stopped = true; };
+    el.addEventListener('wheel', stop, { once: true, passive: true });
+    el.addEventListener('touchstart', stop, { once: true, passive: true });
+    const t0 = performance.now();
+    const step = now => {
+      if (stopped || !el.isConnected) return;
+      const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 5);
+      el.scrollTop = from + dist * e;
+      if (p < 1) requestAnimationFrame(step);
+      else { el.removeEventListener('wheel', stop); el.removeEventListener('touchstart', stop); }
+    };
+    requestAnimationFrame(step);
+  }
+  function alignRunCard() {
+    const modal = $('#modal');
+    if (modal && modal.classList.contains('modal-stack')) watchRunScroll(modal);
   }
 
   function exportCsv() {
     const rows = filteredRuns();
-    const head = ['test_name', 'skill', 'version', 'level', 'runs_at_level', 'completion', 'fidelity', 'editable', 'quality', 'best', 'token_cost', 'uploaded'];
+    const head = ['test_name', 'skill', 'level', 'runs_at_level', 'completion', 'fidelity', 'editable', 'quality', 'best', 'token_cost', 'uploaded'];
     const q = v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
-    const csv = [head.join(',')].concat(rows.map(r => [r.file, skillLabel(r), 'v' + r.version, r.level, r.runsAtLevel, r.complete, r.fidelity, r.editable, r.quality, r.best ? 'yes' : 'no', r.tokens, r.date + ' ' + r.time].map(q).join(','))).join('\n');
+    const csv = [head.join(',')].concat(rows.map(r => [r.file, skillLabel(r), r.level, r.runsAtLevel, r.complete, r.fidelity, r.editable, r.quality, r.best ? 'yes' : 'no', r.tokens, r.date + ' ' + r.time].map(q).join(','))).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     a.download = 'aspect-runs.csv';
@@ -956,81 +1535,254 @@
     toast(`Exported ${rows.length} run${rows.length === 1 ? '' : 's'} as CSV`);
   }
 
-  function saveSkills() {
+  async function saveSkills() {
+    if (state.skillsSaving || !state.skillsEdit) return;
     const rows = state.skillsEdit.rows;
     const names = rows.filter(r => !r.removed).map(r => r.name.trim()).filter(Boolean);
     const dup = names.find((n, i) => names.indexOf(n) !== i);
     if (dup) { toast(`Two skills are named “${dup}”. Rename one before saving.`); return; }
-    let moved = 0;
-    rows.forEach(row => {
-      if (!row.skill) return;
-      if (row.removed) {
-        state.runs.forEach(r => {
-          if (!r.deleted && r.skills.length === 1 && r.skills[0] === row.orig) { r.deleted = true; r.daysLeft = 30; moved++; }
-        });
-        return;
-      }
-      const name = row.name.trim() || row.orig;
-      if (name !== row.orig) state.runs.forEach(r => { r.skills = r.skills.map(s => s === row.orig ? name : s); });
-      row.skill.name = name;
-    });
-    const kept = rows.filter(r => r.skill && !r.removed).map(r => r.skill);
-    rows.filter(r => !r.skill && r.name.trim()).forEach((r, i) => kept.push({ id: 'n' + Date.now() + i, name: r.name.trim(), desc: '', tests: '0', levels: [], best: '—', cost: '—', last: '—' }));
-    state.skills.splice(0, state.skills.length, ...kept);
-    state.skillsEdit = null;
+    const slugFor = name => name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const slugs = names.map(slugFor);
+    const duplicateSlug = slugs.find((slug, i) => slugs.indexOf(slug) !== i);
+    if (duplicateSlug) { toast(`Two skills create the same URL name (“${duplicateSlug}”). Rename one before saving.`); return; }
+    state.skillsSaving = true;
     render();
-    toast('Skills saved' + (moved ? ` · ${moved} run${moved === 1 ? '' : 's'} moved to Recently deleted` : ''));
+    let moved = 0;
+    const api = window.ASPECT_SUPABASE;
+    try {
+      for (const row of rows) {
+        if (row.skill && row.removed) {
+          const deletedAt = new Date().toISOString();
+          await api.request(`rest/v1/skills?id=eq.${encodeURIComponent(row.skill.id)}`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+            body: JSON.stringify({ deleted_at: deletedAt, updated_at: deletedAt })
+          });
+          const onlySkill = activeRuns().filter(run => run.skillIds && run.skillIds.length === 1 && run.skillIds[0] === row.skill.id);
+          if (onlySkill.length) {
+            const ids = onlySkill.map(run => encodeURIComponent(run.id)).join(',');
+            await api.request(`rest/v1/test_runs?id=in.(${ids})`, {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+              body: JSON.stringify({ deleted_at: deletedAt })
+            });
+            moved += onlySkill.length;
+          }
+          continue;
+        }
+        const name = row.name.trim();
+        if (!name) continue;
+        const description = (row.desc || '').trim();
+        const skillType = ['Pipeline', 'Technique', 'Workflow'].includes(row.skillType) ? row.skillType : 'Technique';
+        if (row.skill) {
+          if (name !== row.orig || skillType !== row.skill.skillType || description !== (row.skill.desc || '')) {
+            await api.request(`rest/v1/skills?id=eq.${encodeURIComponent(row.skill.id)}`, {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+              body: JSON.stringify({ name, slug: slugFor(name), description: description || null, skill_type: skillType, updated_at: new Date().toISOString() })
+            });
+          }
+        } else {
+          await api.request('rest/v1/skills', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+            body: JSON.stringify({
+              id: crypto.randomUUID(), slug: slugFor(name), name, description: description || null, skill_type: skillType,
+              owner: state.authUser.email || null, status: 'draft'
+            })
+          });
+        }
+      }
+      await loadDashboardData(state.authUser);
+      state.skillsEdit = null;
+      render();
+      toast('Skills saved' + (moved ? ` · ${moved} run${moved === 1 ? '' : 's'} moved to Recently deleted` : ''));
+    } catch (error) {
+      toast(`Could not save all skill changes: ${error.message || 'try again.'}`);
+    } finally {
+      state.skillsSaving = false;
+      render();
+    }
   }
 
+  let quietSkillFocus = false; // set while Review run moves focus to the skills field, so the list stays closed
   function reviewUpload() {
     const u = state.upload;
+    resetAutoFields(u);
     u.errors = validateUpload(u);
     state.openMenu = null;
     const first = Object.keys(u.errors)[0];
     render();
-    if (first) { const el = { skills: '#up-skill-q', fidelity: '#up-fidelity', quality: '#up-quality', runsAtLevel: '#up-runs-at-level', uploaded: '#up-uploaded' }[first]; $(el) && $(el).focus(); return; }
+    if (first) { const el = { skills: '#up-skill-q', video: '#dropzone', complete: '[data-action="up-complete"]', editable: '[data-action="up-editable"]', fidelity: '#up-fidelity', quality: '#up-quality' }[first]; if ($(el)) { quietSkillFocus = true; $(el).focus(); quietSkillFocus = false; } return; }
     u.step = 2; render(); window.scrollTo(0, 0);
   }
 
   const sameSkillSet = (a, b) => a.slice().sort().join('|') === b.slice().sort().join('|');
 
-  function uploadRun() {
-    const u = state.upload;
-    const v = nextVersion(u);
-    const run = {
-      id: 'u' + Date.now(), file: u.video ? u.video.name : `${u.skills.join('-')}_v${v}.mp4`, skills: u.skills.slice(), version: v, level: u.level,
-      runsAtLevel: runsAtLevelValue(u), complete: u.complete, fidelity: fidelityValue(u) + '%', editable: u.editable, quality: qualityValue(u) + ' / 5', best: false,
-      tokens: tokensLabel(u), cost: '$x.xx', duration: '0:06', date: u.uploaded, time: nowTime(), prompt: u.prompt,
-      liked: '', change: '', deleted: false, daysLeft: null
-    };
-    const target = activeRuns().find(r => r.best && r.level === run.level && sameSkillSet(r.skills, run.skills));
-    state.runs.unshift(run);
-    run.skills.forEach(name => {
-      const s = state.skills.find(x => x.name === name);
-      if (s) { s.last = 'just now'; if (!s.levels.includes(u.level)) s.levels.push(u.level); }
+  async function saveBestRun(run) {
+    if (!run.skillIds || !run.skillIds.length) return;
+    await window.ASPECT_SUPABASE.request('rest/v1/best_runs?on_conflict=skill_id%2Clevel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(run.skillIds.map(skillId => ({ skill_id: skillId, level: run.level, run_id: run.id })))
     });
-    u.runId = run.id;
-    if (target) { u.compareId = target.id; u.step = 3; toast('Run uploaded'); }
-    else { run.best = true; u.step = 4; toast('Run uploaded and set as best: it\'s the first run at this level'); }
-    render(); window.scrollTo(0, 0);
   }
 
-  function pickBest(choice) {
+  async function uploadRun() {
+    const u = state.upload;
+    if (u.saving) return;
+    if (!u.video || !u.video.file) {
+      toast('Choose an MP4 or MOV for this test run.');
+      return;
+    }
+    const v = nextVersion(u);
+    const runId = crypto.randomUUID();
+    const storageKey = `${state.authUser.id}/${runId}/output.${videoExtension(u.video.file)}`;
+    const projectFile = u.project && u.project.file;
+    const projectKey = projectFile ? `${state.authUser.id}/${runId}/project.${/\.zip$/i.test(projectFile.name) ? 'zip' : 'aep'}` : null;
+    let skillIds = [];
+    const createdSkillIds = [];
+    const matchingRuns = activeRuns().filter(r => r.level === u.level && sameSkillSet(r.skills, u.skills));
+    const target = matchingRuns.find(r => r.best) || matchingRuns[0] || null;
+    u.saving = true;
+    render();
+    let fileUploaded = false;
+    let projectAttempted = false;
+    let runAttempted = false;
+    try {
+      await window.ASPECT_SUPABASE.uploadVideo(storageKey, u.video.file);
+      fileUploaded = true;
+      if (projectFile) {
+        projectAttempted = true;
+        await window.ASPECT_SUPABASE.uploadProject(projectKey, projectFile);
+      }
+      // Skills typed in as new are added to the skills table first (same insert Edit skills
+      // uses: Technique tier, draft status), so the run can be linked to them.
+      for (const name of u.skills) {
+        if (state.skills.some(skill => skill.name === name)) continue;
+        const desc = (u.newSkillDescs[name] || '').trim();
+        const skill = { id: crypto.randomUUID(), name, skillType: 'Technique', desc, status: 'draft', tests: '000', levels: [], best: '—', cost: '—', last: '—' };
+        createdSkillIds.push(skill.id);
+        await window.ASPECT_SUPABASE.request('rest/v1/skills', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ id: skill.id, slug: skillKey(name), name, description: desc || null, skill_type: skill.skillType, owner: state.authUser.email || null, status: skill.status })
+        });
+        state.skills.push(skill);
+        state.skills.sort((a, b) => a.name.localeCompare(b.name));
+      }
+      skillIds = u.skills.map(name => state.skills.find(skill => skill.name === name).id);
+      runAttempted = true;
+      const saved = await window.ASPECT_SUPABASE.request('rest/v1/test_runs?select=*', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify({
+          id: runId,
+          file_name: u.video.name,
+          level: u.level,
+          version: v,
+          original_prompt: u.prompt.trim(),
+          video_storage_key: storageKey,
+          video_content_type: videoContentType(u.video.file),
+          ...(projectFile ? {
+            project_storage_key: projectKey,
+            project_file_name: projectFile.name,
+            project_content_type: /\.zip$/i.test(projectFile.name) ? 'application/zip' : 'application/octet-stream',
+            project_size_bytes: projectFile.size
+          } : {}),
+          duration_seconds: u.video.duration,
+          token_count: Number.isNaN(toNumber(u.tokens)) ? null : toNumber(u.tokens),
+          complete: u.complete === 'Pass',
+          editable: u.editable === 'Yes',
+          fidelity_percent: fidelityValue(u),
+          quality_score: qualityValue(u),
+          uploaded_at: new Date(`${u.uploaded}T12:00:00`).toISOString(),
+          // Feedback from step 2 is saved with the run (same columns the details card edits).
+          liked_feedback: u.liked.trim(),
+          change_feedback: u.change.trim(),
+          feedback_submitted_at: u.liked.trim() || u.change.trim() ? new Date().toISOString() : null
+        })
+      });
+      await window.ASPECT_SUPABASE.request('rest/v1/run_skills', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify(skillIds.map(skillId => ({ run_id: runId, skill_id: skillId })))
+      });
+      const row = Array.isArray(saved) ? saved[0] : saved;
+      const uploadedAt = new Date(row.uploaded_at);
+      const run = {
+        id: row.id, file: row.file_name, skills: u.skills.slice(), skillIds, version: row.version, level: row.level,
+        runsAtLevel: runsAtLevelValue(u), complete: row.complete ? 'Pass' : 'Fail', fidelity: `${row.fidelity_percent}%`,
+        editable: row.editable ? 'Yes' : 'No', quality: `${row.quality_score} / 5`, best: false,
+        tokens: row.token_count == null ? '—' : Number(row.token_count).toLocaleString('en-US'), cost: '—',
+        duration: row.duration_seconds == null ? '0:00' : fmtDuration(Number(row.duration_seconds)),
+        date: uploadedAt.toISOString().slice(0, 10), time: nowTime(uploadedAt), prompt: row.original_prompt,
+        liked: row.liked_feedback || '', change: row.change_feedback || '', deleted: false, daysLeft: null, storageKey,
+        projectKey: row.project_storage_key || null, projectName: row.project_file_name || null,
+        videoUrl: await window.ASPECT_SUPABASE.signedVideoUrl(storageKey).catch(() => null)
+      };
+      state.runs.unshift(run);
+      recountRunsAtLevel();
+      u.runId = run.id;
+      u.saving = false;
+      if (target) { u.compareId = target.id; u.step = 4; toast('Run uploaded'); render(); window.scrollTo(0, 0); }
+      else finishUpload('First run uploaded. Compare a second run at this skill and level to choose Best.');
+    } catch (error) {
+      // A failed response does not prove an insert failed. Delete by our generated
+      // ID before removing attachments, even if the insert response was lost.
+      let runCleanupSucceeded = !runAttempted;
+      if (runAttempted) {
+        try {
+          await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(runId)}`, { method: 'DELETE' });
+          runCleanupSucceeded = true;
+        } catch { /* Keep any newly created skill if its run could not be removed. */ }
+      }
+      if (runCleanupSucceeded) {
+        for (const skillId of createdSkillIds) {
+          try {
+            const links = await window.ASPECT_SUPABASE.request(`rest/v1/run_skills?select=run_id&skill_id=eq.${encodeURIComponent(skillId)}`);
+            if (Array.isArray(links) && links.length) continue;
+            const deletedAt = new Date().toISOString();
+            await window.ASPECT_SUPABASE.request(`rest/v1/skills?id=eq.${encodeURIComponent(skillId)}`, {
+              method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+              body: JSON.stringify({ deleted_at: deletedAt, updated_at: deletedAt })
+            });
+            state.skills = state.skills.filter(skill => skill.id !== skillId);
+          } catch { /* Leave the draft skill in place if safe cleanup is unavailable. */ }
+        }
+      }
+      let cleanupFailed = !runCleanupSucceeded;
+      if (runCleanupSucceeded) {
+        if (projectAttempted) await window.ASPECT_SUPABASE.deleteProject(projectKey).catch(() => { cleanupFailed = true; });
+        if (fileUploaded) await window.ASPECT_SUPABASE.deleteVideo(storageKey).catch(() => { cleanupFailed = true; });
+      }
+      u.saving = false;
+      render();
+      toast(`Could not save this run: ${error.message || 'check the connection and try again.'}${cleanupFailed ? ` Cleanup could not finish; ask an admin to check run ${runId} before retrying.` : ''}`);
+    }
+  }
+
+  async function pickBest(choice) {
     const u = state.upload;
     const run = findRun(u.runId);
     const target = findRun(u.compareId);
-    if (choice === 'new') { run.best = true; if (target) target.best = false; }
-    u.step = 4; render(); window.scrollTo(0, 0);
+    try {
+      const winner = choice === 'new' ? run : target;
+      if (!winner) throw new Error('The run to mark Best is no longer available.');
+      await saveBestRun(winner);
+      state.runs.forEach(item => {
+        if (item.level === winner.level && item.skillIds && winner.skillIds.some(id => item.skillIds.includes(id))) item.best = false;
+      });
+      winner.best = true;
+      finishUpload(choice === 'new' ? 'Run uploaded and set as Best' : 'Run uploaded');
+    } catch (error) {
+      toast(`Could not save the best-run choice: ${error.message || 'try again.'}`);
+    }
   }
 
-  function finishUpload(saveFeedback) {
+  // Leave the upload flow once the run is saved (and Best picked, if there was a comparison).
+  function finishUpload(message) {
     const u = state.upload;
     const run = findRun(u.runId);
-    if (run && saveFeedback) { run.liked = u.liked.trim(); run.change = u.change.trim(); }
     releaseVideo(u);
     state.upload = freshUpload();
     go('#/overview');
-    if (run) toast(saveFeedback ? 'Run saved' : 'Run uploaded without feedback', { label: 'View', fn: () => go('#/overview/' + run.id) });
+    if (run) toast(message || 'Run uploaded', { label: 'View', fn: () => go('#/overview/' + run.id) });
   }
 
   function handleAction(el, e) {
@@ -1038,6 +1790,20 @@
     const val = el.dataset.value;
     const u = state.upload;
     switch (a) {
+      case 'sign-out':
+        // Ask first; the sign-out itself is unchanged and only runs after confirming.
+        state.confirm = {
+          icon: 'logOut', title: 'Sign out of Aspect?', ok: 'Sign out',
+          body: 'You’ll need to sign in again to view runs or upload tests. Any upload in progress will be lost.',
+          fn: () => {
+            state.confirm = null;
+            window.ASPECT_SUPABASE.signOut().finally(() => {
+              state.authUser = null; state.runs = []; state.skills = []; readyStills.clear(); state.authError = ''; render();
+            });
+          }
+        };
+        renderModal();
+        break;
       case 'range': state.overview.range = val; render(); break;
       case 'toggle-menu': {
         const key = el.dataset.key;
@@ -1076,22 +1842,62 @@
         go('#/' + state.route.page + '/' + el.dataset.id); break;
       case 'scrim': if (e.target === el) closeModal(); break;
       case 'close-modal': closeModal(); break;
+      case 'run-scroll-more': {
+        const modal = el.closest('.modal');
+        modal.scrollBy({ top: modal.clientHeight * 0.7, behavior: 'smooth' });
+        break;
+      }
+      case 'run-copy-prompt': {
+        const r = findRun(state.route.id);
+        const text = r && runSuggestedPrompt(r);
+        const fail = () => toast('Could not copy. Select the text and copy it instead.');
+        if (text && navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Suggested prompt copied'), fail);
+        else fail();
+        break;
+      }
+      case 'run-edit': {
+        const r = findRun(state.route.id);
+        if (r) {
+          startRunEdit(r); renderModal(); const f = $('#re-prompt'); f && f.focus({ preventScroll: true });
+          // Glide down so the editable fields start at the top of the card (instant if reduced motion is on).
+          const m = $('#modal'), start = $('#re-start');
+          if (m && start) {
+            const top = m.scrollTop + start.getBoundingClientRect().top - m.getBoundingClientRect().top - 28;
+            const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (calm) m.scrollTop = top; else easeScroll(m, top, 700);
+          }
+        }
+        break;
+      }
+      case 'run-edit-set': if (state.runEdit) { state.runEdit[el.dataset.key] = val; state.runEdit.v++; renderModal(); const b = document.querySelector(`[data-action="run-edit-set"][data-key="${el.dataset.key}"][data-value="${val}"]`); b && b.focus(); } break;
+      case 'run-edit-cancel': state.runEdit = null; renderModal(); { const b = document.querySelector('.modal-edit'); b && b.focus(); } break;
+      case 'run-edit-save': saveRunEdit(); break;
       case 'play': togglePlayer(el.dataset.id); break;
       case 'real-play': {
-        const v = document.querySelector('[data-real-player] video');
+        const card = el.closest('[data-real-player]') || document.querySelector('[data-real-player]');
+        const v = card && card.querySelector('video');
         if (!v) break;
-        if (v.paused || v.ended) { document.querySelector('[data-real-player] .real-video').classList.remove('show-controls'); v.play().catch(() => toast('This video format can’t be played in your browser.')); }
+        if (v.paused || v.ended) { card.querySelector('.real-video').classList.remove('show-controls'); v.play().catch(() => toast('This video format can’t be played in your browser.')); }
         else v.pause();
         break;
       }
       case 'real-seek': {
-        const v = document.querySelector('[data-real-player] video');
+        const card = el.closest('[data-real-player]') || document.querySelector('[data-real-player]');
+        const v = card && card.querySelector('video');
         if (!v || !isFinite(v.duration)) break;
         const r = el.getBoundingClientRect();
         v.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * v.duration;
         break;
       }
       case 'download': toast('Sample run: there is no video file to download yet.'); break;
+      case 'download-project': {
+        const r = state.runs.find(x => x.id === el.dataset.id);
+        if (!r || !r.projectKey) break;
+        window.ASPECT_SUPABASE.signedProjectUrl(r.projectKey)
+          .then(url => { window.location.href = videoDownloadUrl(url, r.projectName || ''); })
+          .catch(() => toast('Couldn’t get the After Effects project. Try again.'));
+        break;
+      }
       case 'delete-run': {
         const r = findRun(el.dataset.id);
         askConfirm({ title: 'Delete this test run?', body: 'If not restored within 30 days, this run will be permanently deleted along with its benchmark results and feedback.', ok: 'Delete',
@@ -1099,28 +1905,37 @@
         break;
       }
       case 'restore': {
-        const r = findRun(el.dataset.id); r.deleted = false; r.daysLeft = null; render();
-        toast(`Restored ${r.file} to the archive`, { label: 'View', fn: () => go('#/archive/' + r.id) });
+        const r = findRun(el.dataset.id);
+        setRunDeleted(r, false).then(() => toast(`Restored ${r.file} to the archive`, { label: 'View', fn: () => go('#/archive/' + r.id) }))
+          .catch(error => toast(`Could not restore run: ${error.message || 'try again.'}`));
         break;
       }
       case 'delete-forever': {
         const r = findRun(el.dataset.id);
         askConfirm({ title: 'Delete forever?', body: `${r.file} and its benchmark results and feedback will be removed now. This can't be undone.`, ok: 'Delete forever',
-          fn: () => { state.runs.splice(state.runs.indexOf(r), 1); state.confirm = null; render(); toast(`${r.file} deleted permanently`); } });
+          fn: async () => {
+            try { await permanentlyDeleteRun(r); state.confirm = null; go('#/deleted'); }
+            catch (error) { state.confirm = null; render(); toast(`Could not permanently delete run: ${error.message || 'try again.'}`); }
+          } });
         break;
       }
       case 'delete-all': {
         const n = deletedRuns().length;
         askConfirm({ title: `Delete all ${n} videos?`, body: "Every video in Recently deleted will be removed now, along with its benchmark results and feedback. This can't be undone.", ok: 'Delete all',
-          fn: () => { state.runs = state.runs.filter(r => !r.deleted); state.confirm = null; render(); toast(`${n} videos deleted permanently`); } });
+          fn: async () => {
+            try {
+              for (const run of deletedRuns().slice()) await permanentlyDeleteRun(run);
+              state.confirm = null; render(); toast(`${n} videos deleted permanently`);
+            } catch (error) { state.confirm = null; render(); toast(`Some videos could not be deleted: ${error.message || 'try again.'}`); }
+          } });
         break;
       }
       case 'confirm-cancel': if (e.target === el || el.tagName === 'BUTTON') { state.confirm = null; renderModal(); } break;
       case 'confirm-ok': { const fn = state.confirm.fn; fn(); renderModal(); break; }
 
       case 'edit-skills':
-        state.skillsEdit = { rows: state.skills.map(s => ({ skill: s, name: s.name, orig: s.name, removed: false })) };
-        render(); { const f = $('#skill-name-0'); f && f.focus(); } break;
+        state.skillsEdit = { rows: state.skills.map(s => ({ skill: s, name: s.name, orig: s.name, desc: s.desc || '', skillType: s.skillType || 'Technique', removed: false })) };
+        render(); { const f = $('.skills-table .name-input'); f && f.focus(); } break;
       case 'clear-skills-search': state.skillsView.q = ''; render(); { const i = $('#skills-q'); i && i.focus(); } break;
       case 'cancel-edit': state.skillsEdit = null; render(); break;
       case 'save-skills': saveSkills(); break;
@@ -1142,19 +1957,22 @@
       }
       case 'undo-remove': state.skillsEdit.rows[Number(el.dataset.index)].removed = false; render(); break;
       case 'add-skill': {
-        state.skillsEdit.rows.push({ skill: null, name: '', orig: '', removed: false });
-        render(); const f = $('#skill-name-' + (state.skillsEdit.rows.length - 1)); f && f.focus(); break;
+        // New rows go at the top, right under the button, so there's no scrolling to reach them.
+        state.skillsEdit.rows.unshift({ skill: null, name: '', orig: '', desc: '', skillType: 'Technique', removed: false });
+        render(); const f = $('#skill-name-0'); f && f.focus(); break;
       }
 
       case 'focus-skill-input':
-        if (e.target === el) { $('#up-skill-q').focus(); if (state.openMenu !== 'up-skills') { state.openMenu = 'up-skills'; render(); } }
+        // Clicking the box or the search field opens the list (the field may already have
+        // focus from Review run, which leaves the list closed so the error stays visible).
+        if (e.target === el || e.target.id === 'up-skill-q') { if (e.target === el) $('#up-skill-q').focus(); if (state.openMenu !== 'up-skills') { state.openMenu = 'up-skills'; render(); $('#up-skill-q').focus(); } }
         break;
       case 'up-toggle-skill':
         u.skills = u.skills.includes(val) ? u.skills.filter(s => s !== val) : u.skills.concat(val);
         u.skillQuery = ''; render(); $('#up-skill-q').focus(); break;
       case 'up-remove-skill': u.skills = u.skills.filter(s => s !== val); render(); $('#up-skill-q').focus(); break;
       case 'up-add-skill': {
-        const q = u.skillQuery.trim().toLowerCase().replace(/\s+/g, '-');
+        const q = u.skillQuery.trim() ? skillDisplayName(u.skillQuery) : '';
         if (!q) { toast('Type a skill name in the field, then add it.'); $('#up-skill-q').focus(); break; }
         if (!u.skills.includes(q)) u.skills.push(q);
         u.skillQuery = ''; render(); $('#up-skill-q').focus(); break;
@@ -1162,23 +1980,24 @@
       case 'up-level': u.level = val; u.touched.level = true; render(); break;
       case 'up-browse': $('#file-video').click(); break;
       case 'up-remove-video': releaseVideo(u); u.video = null; render(); { const d = $('#dropzone'); d && d.focus(); } break;
+      case 'up-browse-project': $('#file-project').click(); break;
+      case 'up-remove-project': u.project = null; render(); { const d = $('#projectzone'); d && d.focus(); } break;
       case 'open-date': {
         const input = $('#up-uploaded');
         if (input && e.target !== input && input.showPicker) { try { input.showPicker(); } catch (err) { input.focus(); } }
         break;
       }
-      case 'up-complete': u.complete = val; u.touched.complete = true; render(); break;
-      case 'up-editable': u.editable = val; u.touched.editable = true; render(); break;
+      case 'up-complete': u.complete = val; u.touched.complete = true; delete u.errors.complete; render(); break;
+      case 'up-editable': u.editable = val; u.touched.editable = true; delete u.errors.editable; render(); break;
       case 'up-cancel': {
-        if (u.runId) { // the run is already uploaded; only the feedback would be lost
-          askConfirm({ title: 'Leave without feedback?', body: "Your test run is already uploaded. Anything you've added on this step won't be saved.", ok: 'Leave', icon: 'x',
-            fn: () => { state.confirm = null; finishUpload(false); } });
+        if (u.runId) { // the run (with its feedback) is already uploaded; only the Best pick is skipped
+          askConfirm({ title: 'Leave without comparing?', body: 'Your test run and feedback are already uploaded. Best stays as it is for this skill and level.', ok: 'Leave', icon: 'x',
+            fn: () => { state.confirm = null; finishUpload('Run uploaded'); } });
           break;
         }
-        const dirty = u.step > 1 || u.skills.length || u.prompt || u.video || u.tokens || u.fidelity || u.quality;
         const reset = () => { releaseVideo(u); state.upload = freshUpload(); state.confirm = null; go('#/overview'); };
         askConfirm({ title: 'Discard this test run?',
-          body: dirty ? "The run details, video and benchmark results you've entered won't be saved." : 'You’ll leave the upload page. Nothing has been entered yet.',
+          body: 'Your progress won’t be saved.',
           ok: 'Discard', icon: 'x', fn: reset });
         break;
       }
@@ -1187,23 +2006,35 @@
       case 'up-pick': pickBest(val); break;
       case 'up-suggest':
         if (!u.change.trim()) break; // needs feedback on what to change first
+        u.improved = buildSuggestedPrompt(u);
         u.suggested = true; render();
         { const sec = $('#suggested'); sec && sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
         break;
       case 'up-edit-prompt': u.editingPrompt = !u.editingPrompt; render(); if (u.editingPrompt) $('#up-improved').focus(); break;
       case 'up-copy-prompt': {
         const fail = () => toast('Could not copy. Select the text and copy it instead.');
-        if (navigator.clipboard) navigator.clipboard.writeText(u.improved).then(() => toast('Improved prompt copied'), fail);
+        if (navigator.clipboard) navigator.clipboard.writeText(u.improved || buildSuggestedPrompt(u)).then(() => toast('Improved prompt copied'), fail);
         else fail();
         break;
       }
-      case 'up-save': finishUpload(true); break;
       default: break;
     }
   }
 
   /* --------------------------------------------------------------- events */
 
+  // Table-header tips: pin the tooltip to the viewport under the column name, so the
+  // table's sideways-scroll box can't cut it off when there are only a few rows.
+  const placeHeadTip = e => {
+    const wrap = e.target.closest && e.target.closest('.th-tip');
+    if (!wrap) return;
+    const btn = wrap.querySelector('.th-label').getBoundingClientRect(), tip = wrap.querySelector('.tooltip');
+    tip.style.position = 'fixed';
+    tip.style.left = Math.max(8, Math.min(btn.left - 12, window.innerWidth - tip.offsetWidth - 8)) + 'px';
+    tip.style.top = (btn.bottom + 10) + 'px';
+  };
+  document.addEventListener('mouseover', placeHeadTip);
+  document.addEventListener('focusin', placeHeadTip);
   document.addEventListener('click', e => {
     if (state.openMenu && !e.target.closest('.dd-wrap')) { state.openMenu = null; render(); }
     const el = e.target.closest('[data-action]');
@@ -1214,27 +2045,51 @@
 
   document.addEventListener('submit', e => {
     if (e.target.id === 'upload-form') { e.preventDefault(); reviewUpload(); }
+    if (e.target.id === 'sign-in-form') { e.preventDefault(); submitSignIn(e.target); }
   });
+
+  // Jump each archive thumbnail to 3 seconds in once the length is known (the middle, for clips of 3 seconds or less).
+  document.addEventListener('loadedmetadata', e => {
+    const v = e.target;
+    if (!(v instanceof HTMLVideoElement) || !v.classList.contains('vcard-still')) return;
+    if (Number.isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration > 3 ? 3 : v.duration / 2;
+  }, true);
+  document.addEventListener('loadeddata', e => {
+    const v = e.target;
+    if (v instanceof HTMLVideoElement && v.parentElement && v.parentElement.classList.contains('real-video')) v.parentElement.classList.add('is-loaded');
+  }, true);
+  document.addEventListener('seeked', e => {
+    if (!(e.target instanceof HTMLVideoElement) || !e.target.classList.contains('vcard-still')) return;
+    e.target.classList.add('is-ready');
+    readyStills.set(e.target.dataset.src, e.target);
+    saveThumb(e.target);
+  }, true);
+  // If storage won't share the video for saving (no CORS), load it the plain way instead.
+  document.addEventListener('error', e => {
+    const v = e.target;
+    if (!(v instanceof HTMLVideoElement) || !v.classList.contains('vcard-still') || !v.hasAttribute('crossorigin')) return;
+    v.removeAttribute('crossorigin'); v.src = v.dataset.src;
+  }, true);
 
   document.addEventListener('input', e => {
     const el = e.target;
-    if (el.id === 'archive-per-page') {
+    if (el.classList.contains('per-page-input')) {
       const digits = el.value.replace(/\D/g, '');
       if (digits !== el.value) el.value = digits;
-      const n = Number(digits);
-      if (Number.isInteger(n) && n >= 1 && n <= MAX_PER_PAGE && n !== state.archive.perPage) {
-        state.archive.perPage = n; state.archive.page = 1; render();
+      const n = Number(digits), pv = state[el.dataset.scope];
+      if (Number.isInteger(n) && n >= 1 && n <= MAX_PER_PAGE && n !== pv.perPage) {
+        pv.perPage = n; pv.page = 1; render();
       }
       return;
     }
     if (el.dataset.bind) {
       const [scope, key] = el.dataset.bind.split('.');
       state[scope][key] = el.value;
-      if (scope === 'upload' && state.upload.errors[key]) { delete state.upload.errors[key]; el.classList.remove('is-invalid'); }
+      if (scope === 'upload' && state.upload.errors[key]) { delete state.upload.errors[key]; el.classList.remove('is-invalid'); el.removeAttribute('aria-invalid'); const df = el.closest('.date-field'); if (df) df.classList.remove('is-invalid'); const fe = el.closest('.field') && el.closest('.field').querySelector('.field-error'); if (fe) fe.remove(); }
       if (scope === 'upload') refreshRecorded();
       if (el.id === 'up-change') { // Suggest prompt unlocks once there's feedback on what to change
         const b = document.getElementById('up-suggest'), has = !!el.value.trim();
-        if (b) { b.disabled = !has; b.title = has ? '' : 'Add what should change first'; }
+        if (b) { b.disabled = !has; b.title = has ? '' : 'Add areas for improvement first'; }
       }
       if (el.id === 'up-uploaded') { const t = document.getElementById('up-uploaded-text'); if (t) t.textContent = uploadedText(state.upload); }
       if ('page' in state[scope] && key === 'q') state[scope].page = 1;
@@ -1242,6 +2097,20 @@
       if ('live' in el.dataset) render();
     } else if (el.dataset.bindSkill != null) {
       state.skillsEdit.rows[Number(el.dataset.bindSkill)].name = el.value;
+    } else if (el.dataset.bindSkillDesc != null) {
+      state.skillsEdit.rows[Number(el.dataset.bindSkillDesc)].desc = el.value;
+    } else if (el.dataset.runEdit != null && state.runEdit) {
+      state.runEdit[el.dataset.runEdit] = el.value;
+      if (state.runEdit.errors[el.dataset.runEdit]) { delete state.runEdit.errors[el.dataset.runEdit]; el.classList.remove('is-invalid'); el.removeAttribute('aria-invalid'); }
+    } else if (el.dataset.newSkillDesc != null) {
+      state.upload.newSkillDescs[el.dataset.newSkillDesc] = el.value;
+    }
+  });
+
+  document.addEventListener('change', e => {
+    const el = e.target;
+    if (el.dataset.skillType != null && state.skillsEdit) {
+      state.skillsEdit.rows[Number(el.dataset.skillType)].skillType = el.value;
     }
   });
 
@@ -1259,8 +2128,7 @@
         e.preventDefault();
         const q = u.skillQuery.trim();
         if (!q) return;
-        const match = allSkillNames().find(n => n.toLowerCase() === q.toLowerCase());
-        const name = match || q.toLowerCase().replace(/\s+/g, '-');
+        const name = skillDisplayName(q);
         if (!u.skills.includes(name)) u.skills.push(name);
         u.skillQuery = ''; render();
       } else if (e.key === 'Backspace' && !t.value && u.skills.length) {
@@ -1271,6 +2139,7 @@
       return;
     }
     if (t.id === 'dropzone' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('#file-video').click(); return; }
+    if (t.id === 'projectzone' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('#file-project').click(); return; }
     // Arrow navigation within open menus
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && t.closest && t.closest('.menu')) {
       e.preventDefault();
@@ -1292,37 +2161,49 @@
 
   // Per page: snap back to a valid value when the field loses focus.
   document.addEventListener('focusout', e => {
-    if (e.target.id !== 'archive-per-page') return;
+    if (!e.target.classList || !e.target.classList.contains('per-page-input')) return;
+    if (redrawing) return;
     const n = Math.round(Number(e.target.value));
-    const v = state.archive;
+    const v = state[e.target.dataset.scope];
     const clamped = Number.isFinite(n) && e.target.value !== '' ? Math.min(MAX_PER_PAGE, Math.max(1, n)) : v.perPage;
     if (clamped !== v.perPage) { v.perPage = clamped; v.page = 1; render(); }
     else e.target.value = v.perPage;
   });
   document.addEventListener('keydown', e => {
-    if (e.target.id !== 'archive-per-page') return;
+    if (!e.target.classList || !e.target.classList.contains('per-page-input')) return;
     if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
-      const v = state.archive;
+      const v = state[e.target.dataset.scope];
       const n = Math.min(MAX_PER_PAGE, Math.max(1, v.perPage + (e.key === 'ArrowUp' ? 1 : -1)));
       if (n !== v.perPage) { v.perPage = n; v.page = 1; render(); }
     }
   });
 
   document.addEventListener('focusin', e => {
-    if (e.target.id === 'up-skill-q' && state.openMenu !== 'up-skills') { state.openMenu = 'up-skills'; render(); }
+    if (e.target.id === 'up-skill-q' && !quietSkillFocus && state.openMenu !== 'up-skills') { state.openMenu = 'up-skills'; render(); }
   });
 
   // File inputs and drag & drop for the upload step
   // The chosen file stays playable (Review & upload) until it is replaced,
   // removed, or the upload is finished or discarded.
   function releaseVideo(u) { if (u && u.video && u.video.url) URL.revokeObjectURL(u.video.url); }
+  function setProject(file) {
+    if (!file) return;
+    if (!/\.(aep|zip)$/i.test(file.name)) { toast('Upload an After Effects project (.aep) or a .zip of it.'); return; }
+    if (file.size <= 0 || file.size > 50 * 1024 * 1024) { toast('Choose a non-empty project file no larger than 50 MB.'); return; }
+    state.upload.project = { name: file.name, size: file.size, file }; render();
+  }
+
   function setVideo(file) {
     if (!file) return;
-    if (!/\.(mp4|mov)$/i.test(file.name) && !/^video\/(mp4|quicktime)$/.test(file.type)) { toast('Upload an MP4 or MOV file.'); return; }
+    const extension = videoExtension(file);
+    const mimeType = String(file.type || '').toLowerCase();
+    const validType = !mimeType || (extension === 'mp4' && mimeType === 'video/mp4') ||
+      (extension === 'mov' && ['video/quicktime', 'video/x-quicktime'].includes(mimeType));
+    if (!extension || !validType) { toast('Upload an MP4 or MOV file.'); return; }
     releaseVideo(state.upload);
-    const video = { name: file.name, size: file.size, thumb: null, duration: null, loading: true, url: URL.createObjectURL(file) };
+    const video = { name: file.name, size: file.size, file, thumb: null, duration: null, loading: true, url: URL.createObjectURL(file) };
     state.upload.video = video; render();
     makeThumbnail(file).then(({ thumb, duration }) => {
       Object.assign(video, { thumb, duration, loading: false });
@@ -1365,19 +2246,20 @@
   }
 
   $('#file-video').addEventListener('change', e => { setVideo(e.target.files[0]); e.target.value = ''; });
+  $('#file-project').addEventListener('change', e => { setProject(e.target.files[0]); e.target.value = ''; });
   document.addEventListener('dragover', e => {
-    const dz = e.target.closest && e.target.closest('#dropzone');
+    const dz = e.target.closest && e.target.closest('#dropzone, #projectzone');
     if (dz) { e.preventDefault(); dz.classList.add('is-drag'); }
   });
   document.addEventListener('dragleave', e => {
-    const dz = e.target.closest && e.target.closest('#dropzone');
+    const dz = e.target.closest && e.target.closest('#dropzone, #projectzone');
     if (dz && !dz.contains(e.relatedTarget)) dz.classList.remove('is-drag');
   });
   document.addEventListener('drop', e => {
-    const dz = e.target.closest && e.target.closest('#dropzone');
+    const dz = e.target.closest && e.target.closest('#dropzone, #projectzone');
     if (!dz) return;
     e.preventDefault(); dz.classList.remove('is-drag');
-    setVideo(e.dataTransfer.files[0]);
+    (dz.id === 'projectzone' ? setProject : setVideo)(e.dataTransfer.files[0]);
   });
 
   // While a video plays, moving the cursor over the frame brings the play/pause
@@ -1394,9 +2276,37 @@
   });
 
   ['play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'seeked'].forEach(type =>
-    document.addEventListener(type, e => { if (e.target.closest && e.target.closest('[data-real-player]')) syncRealPlayer(); }, true));
+    document.addEventListener(type, e => { const card = e.target.closest && e.target.closest('[data-real-player]'); if (card) syncRealPlayer(card); }, true));
 
   window.addEventListener('hashchange', onRoute);
+  window.addEventListener('resize', balanceSkillsTable);
+  window.addEventListener('resize', () => alignRunCard());
+  window.addEventListener('resize', fitSkillRows);
   if (!location.hash) history.replaceState(null, '', '#/overview');
+  // Stay signed in across a refresh of the same tab (see restoreSession in supabase.js).
+  const IDLE_MESSAGE = 'You were signed out after 30 minutes of inactivity.';
+  state.authRestoring = !!window.ASPECT_SUPABASE.currentUser();
   onRoute();
+  window.ASPECT_SUPABASE.restoreSession().then(async ({ user, reason }) => {
+    if (reason === 'idle') state.authError = IDLE_MESSAGE;
+    if (!user) return;
+    try {
+      await loadDashboardData(user);
+      state.authUser = user;
+    } catch (error) {
+      await window.ASPECT_SUPABASE.signOut().catch(() => {});
+      state.authError = error.message || 'Please sign in again.';
+    }
+  }).finally(() => { state.authRestoring = false; render(); });
+  // Activity keeps the sign-in alive; 30 minutes without any signs the tab out.
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(type =>
+    window.addEventListener(type, () => window.ASPECT_SUPABASE.markActive(), { passive: true, capture: true }));
+  const checkIdle = () => {
+    if (!state.authUser || !window.ASPECT_SUPABASE.idleExpired()) return;
+    window.ASPECT_SUPABASE.signOut().catch(() => {}).finally(() => {
+      state.authUser = null; state.runs = []; state.skills = []; readyStills.clear(); state.confirm = null; state.authError = IDLE_MESSAGE; render();
+    });
+  };
+  setInterval(checkIdle, 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkIdle(); });
 })();
