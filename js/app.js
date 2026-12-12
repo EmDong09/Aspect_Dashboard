@@ -822,7 +822,7 @@
           <button type="button" class="close-btn" data-action="up-remove-video" aria-label="Remove video">${ic('x', 16)}</button>
         </div>`
       : `<div class="dropzone" role="button" tabindex="0" data-action="up-browse" id="dropzone" aria-label="Upload test run video, MP4 or MOV"><span class="dz-icon">${ic('upload', 20)}</span><span class="dz-title">Drag &amp; drop your test run video</span><span class="dz-sub">or <b>click to browse</b> · MP4 or MOV</span></div>`;
-    // After Effects project (optional). Kept in the form for now; it is not saved with the run until the database has a place for it.
+    // After Effects project is optional and is stored privately with the run.
     const proj = u.project;
     const projectField = proj
       ? `<div class="video-file project-file" id="projectzone">
@@ -1299,7 +1299,7 @@
         deleted: Boolean(deletedAt),
         daysLeft: deletedAt ? Math.max(0, Math.ceil((deletedAt.getTime() + 30 * 86400000 - Date.now()) / 86400000)) : null,
         storageKey: row.video_storage_key,
-        // After Effects project (.aep or .zip); empty until the database stores one for the run.
+        // Older runs have no project attachment.
         projectKey: row.project_storage_key || null,
         projectName: row.project_file_name || null
       };
@@ -1472,6 +1472,7 @@
   }
 
   async function permanentlyDeleteRun(r) {
+    if (r.projectKey) await window.ASPECT_SUPABASE.deleteProject(r.projectKey);
     if (r.storageKey) await window.ASPECT_SUPABASE.deleteVideo(r.storageKey);
     await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(r.id)}`, { method: 'DELETE' });
     state.runs = state.runs.filter(item => item.id !== r.id);
@@ -1633,6 +1634,8 @@
     const v = nextVersion(u);
     const runId = crypto.randomUUID();
     const storageKey = `${state.authUser.id}/${runId}/output.${videoExtension(u.video.file)}`;
+    const projectFile = u.project && u.project.file;
+    const projectKey = projectFile ? `${state.authUser.id}/${runId}/project.${/\.zip$/i.test(projectFile.name) ? 'zip' : 'aep'}` : null;
     let skillIds = [];
     const createdSkillIds = [];
     const matchingRuns = activeRuns().filter(r => r.level === u.level && sameSkillSet(r.skills, u.skills));
@@ -1640,10 +1643,15 @@
     u.saving = true;
     render();
     let fileUploaded = false;
-    let runCreated = false;
+    let projectAttempted = false;
+    let runAttempted = false;
     try {
       await window.ASPECT_SUPABASE.uploadVideo(storageKey, u.video.file);
       fileUploaded = true;
+      if (projectFile) {
+        projectAttempted = true;
+        await window.ASPECT_SUPABASE.uploadProject(projectKey, projectFile);
+      }
       // Skills typed in as new are added to the skills table first (same insert Edit skills
       // uses: Technique tier, draft status), so the run can be linked to them.
       for (const name of u.skills) {
@@ -1659,6 +1667,7 @@
         state.skills.sort((a, b) => a.name.localeCompare(b.name));
       }
       skillIds = u.skills.map(name => state.skills.find(skill => skill.name === name).id);
+      runAttempted = true;
       const saved = await window.ASPECT_SUPABASE.request('rest/v1/test_runs?select=*', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
@@ -1670,6 +1679,12 @@
           original_prompt: u.prompt.trim(),
           video_storage_key: storageKey,
           video_content_type: videoContentType(u.video.file),
+          ...(projectFile ? {
+            project_storage_key: projectKey,
+            project_file_name: projectFile.name,
+            project_content_type: /\.zip$/i.test(projectFile.name) ? 'application/zip' : 'application/octet-stream',
+            project_size_bytes: projectFile.size
+          } : {}),
           duration_seconds: u.video.duration,
           token_count: Number.isNaN(toNumber(u.tokens)) ? null : toNumber(u.tokens),
           complete: u.complete === 'Pass',
@@ -1683,7 +1698,6 @@
           feedback_submitted_at: u.liked.trim() || u.change.trim() ? new Date().toISOString() : null
         })
       });
-      runCreated = true;
       await window.ASPECT_SUPABASE.request('rest/v1/run_skills', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
@@ -1699,6 +1713,7 @@
         duration: row.duration_seconds == null ? '0:00' : fmtDuration(Number(row.duration_seconds)),
         date: uploadedAt.toISOString().slice(0, 10), time: nowTime(uploadedAt), prompt: row.original_prompt,
         liked: row.liked_feedback || '', change: row.change_feedback || '', deleted: false, daysLeft: null, storageKey,
+        projectKey: row.project_storage_key || null, projectName: row.project_file_name || null,
         videoUrl: await window.ASPECT_SUPABASE.signedVideoUrl(storageKey).catch(() => null)
       };
       state.runs.unshift(run);
@@ -1708,8 +1723,10 @@
       if (target) { u.compareId = target.id; u.step = 4; toast('Run uploaded'); render(); window.scrollTo(0, 0); }
       else finishUpload('First run uploaded. Compare a second run at this skill and level to choose Best.');
     } catch (error) {
-      let runCleanupSucceeded = !runCreated;
-      if (runCreated) {
+      // A failed response does not prove an insert failed. Delete by our generated
+      // ID before removing attachments, even if the insert response was lost.
+      let runCleanupSucceeded = !runAttempted;
+      if (runAttempted) {
         try {
           await window.ASPECT_SUPABASE.request(`rest/v1/test_runs?id=eq.${encodeURIComponent(runId)}`, { method: 'DELETE' });
           runCleanupSucceeded = true;
@@ -1729,10 +1746,14 @@
           } catch { /* Leave the draft skill in place if safe cleanup is unavailable. */ }
         }
       }
-      if (fileUploaded) await window.ASPECT_SUPABASE.deleteVideo(storageKey).catch(() => {});
+      let cleanupFailed = !runCleanupSucceeded;
+      if (runCleanupSucceeded) {
+        if (projectAttempted) await window.ASPECT_SUPABASE.deleteProject(projectKey).catch(() => { cleanupFailed = true; });
+        if (fileUploaded) await window.ASPECT_SUPABASE.deleteVideo(storageKey).catch(() => { cleanupFailed = true; });
+      }
       u.saving = false;
       render();
-      toast(`Could not save this run: ${error.message || 'check the connection and try again.'}`);
+      toast(`Could not save this run: ${error.message || 'check the connection and try again.'}${cleanupFailed ? ` Cleanup could not finish; ask an admin to check run ${runId} before retrying.` : ''}`);
     }
   }
 
@@ -1872,7 +1893,7 @@
       case 'download-project': {
         const r = state.runs.find(x => x.id === el.dataset.id);
         if (!r || !r.projectKey) break;
-        window.ASPECT_SUPABASE.signedVideoUrl(r.projectKey)
+        window.ASPECT_SUPABASE.signedProjectUrl(r.projectKey)
           .then(url => { window.location.href = videoDownloadUrl(url, r.projectName || ''); })
           .catch(() => toast('Couldn’t get the After Effects project. Try again.'));
         break;
@@ -2170,6 +2191,7 @@
   function setProject(file) {
     if (!file) return;
     if (!/\.(aep|zip)$/i.test(file.name)) { toast('Upload an After Effects project (.aep) or a .zip of it.'); return; }
+    if (file.size <= 0 || file.size > 50 * 1024 * 1024) { toast('Choose a non-empty project file no larger than 50 MB.'); return; }
     state.upload.project = { name: file.name, size: file.size, file }; render();
   }
 

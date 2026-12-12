@@ -38,6 +38,30 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 
 ## Screens
 
+### Optional After Effects project attachments
+
+Apply `database/migrations/20261212_optional_project_files.sql` from the harness
+repository before using project uploads. It adds nullable attachment fields to
+`test_runs`, creates the private `benchmark-projects` bucket, and restricts access
+to approved dashboard members. Existing runs and video-only uploads stay valid.
+
+The optional picker accepts `.aep` and `.zip` files up to 50 MB. Files are uploaded
+without overwriting existing objects; the database stores their key, original
+filename, content type and byte size. Run details download through a fresh,
+five-minute signed link. Soft deletion retains both attachments for restore;
+Delete forever removes the project and video before deleting the run record.
+Failed submissions attempt cleanup and report when an admin needs to check it.
+
+An AEP can reference external footage. For a portable project, use After Effects'
+Collect Files workflow and ZIP the collected folder. The dashboard stores files;
+it does not open projects, check linked footage, or extract ZIPs. No attachment is
+required when recording a benchmark run.
+
+Manual verification after applying the migration: upload a video with no project,
+then one with an AEP and one with a ZIP; refresh and download each attachment.
+Confirm a soft-deleted run restores with its project, and permanent deletion
+removes both objects. Use disposable test files and remove the test runs afterward.
+
 | Route | Figma frame | What works |
 | --- | --- | --- |
 | `#/overview` | 01 · Overview | Day/Week/Month/Year/All toggle (Day is today; Week, Month and Year are the last 7, 30 and 365 days), live run-count, average-token and completion metrics, and up to 10 recent runs in the selected range (each shows its skill name). The table is read-only; runs open from All runs and Video archive. |
