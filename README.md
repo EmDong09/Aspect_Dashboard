@@ -6,17 +6,18 @@ It is built from the *Aspect Dashboard* Figma file (latest page "V4 layout"). Co
 
 ## Run it locally
 
-The dashboard uses Node.js 24+ and has no npm dependencies or build step.
+The dashboard uses Node.js 24+ and has no build step. Its one npm dependency is the Claude SDK, used by the storyboard planner.
 
 1. Copy `.env.example` to `.env`.
 2. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env`. Get these from the Supabase project; never commit `.env` or put a secret key in the browser.
-3. Start the local server:
+3. Run `npm install`.
+4. Start the local server:
 
    ```sh
    node --env-file=.env server.mjs
    ```
 
-4. Open <http://127.0.0.1:5173>.
+5. Open <http://127.0.0.1:5173>.
 
 Do not open `index.html` directly or use a static-only server; the app needs `/api/config` to read its local settings. For Vercel, set the same two environment variable names in the project settings.
 
@@ -35,6 +36,23 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
   ```
 - Users must exist in Supabase Auth and have a row in `public.dashboard_members` before they can sign in.
 - The browser uses the publishable key with authenticated user sessions. Do not use a Supabase secret key in this app.
+
+## Storyboards
+
+`#/storyboards` covers the end-to-end workflow: a storyboard goes in, a plan comes out, the After Effects agent builds from the plan, and the run is scored against it.
+
+1. **New storyboard.** Paste the storyboard or attach a file (TXT, MD, PDF, PNG or JPG, up to 3 MB).
+2. **Plan storyboard.** `POST /api/plan` sends the storyboard and the current skill list to Claude and gets back a shot list: timing, the media to look for, on-screen text, the skill for each shot, the transition into the next shot, and anything no skill covers. It also lists the skills that should exist but do not, including pipeline steps such as finding media, assembling the timeline, audio and rendering.
+3. **Review.** Add or remove skills per shot and change transitions. Edits save as you make them.
+4. **Copy agent brief** or **Download plan.** The brief is the prompt for the agent that has After Effects and the Aspect drive. The dashboard cannot drive After Effects itself.
+5. **Score.** After the run, mark each shot Matches, Partly or Misses. Adherence counts a partial as half. **Log the run** opens Upload test with the Storyboard level, the plan's skills, the brief as the prompt and adherence as Fidelity filled in.
+
+Setup:
+
+- **Planner key.** Set `ANTHROPIC_API_KEY` in `.env` locally and in the Vercel project settings. Only signed-in dashboard members can call `/api/plan`; the key never reaches the browser. Without a key, the page offers **Plan with your own agent**: copy the planning prompt into any agent and paste back the JSON it returns.
+- **Table.** Apply `database/migrations/20261212_storyboards.sql` in the Supabase SQL Editor. Until then storyboards are saved in the browser only, and the page says so.
+
+The plan's shape, the planner prompt and the agent brief live in `js/plan-shape.js`, shared by the page and the endpoint.
 
 ## Screens
 
@@ -101,6 +119,9 @@ js/icons.js       Icon set exported from the Figma icon/* layers
 js/data.js        Prototype-only copy and UI defaults
 js/supabase.js    Auth, PostgREST and private Storage requests
 js/app.js         Router, views, upload flow, modals and interactions
+js/storyboards.js Storyboards pages: new, plan review, per-shot scoring
+js/plan-shape.js  Plan schema, planner prompt, agent brief (page and endpoint)
+api/plan.js       Storyboard planner endpoint (Claude API)
 server.mjs        Local static server and runtime config endpoint
 api/config.js     Vercel runtime config endpoint
 assets/           Aspect mark and favicon

@@ -1126,9 +1126,9 @@
 
   /* --------------------------------------------------------------- render */
 
-  const VIEWS = { overview: viewOverview, runs: viewRuns, upload: viewUpload, skills: viewSkills, archive: viewArchive, deleted: viewDeleted };
-  const TITLES = { overview: 'Overview', runs: 'All runs', upload: 'Upload test run', skills: 'Evaluating skills', archive: 'Video archive', deleted: 'Recently deleted' };
-  const NAV_FOR = { overview: 'overview', runs: 'overview', upload: 'upload', skills: 'skills', archive: 'archive', deleted: 'archive' };
+  const VIEWS = { overview: viewOverview, runs: viewRuns, upload: viewUpload, skills: viewSkills, archive: viewArchive, deleted: viewDeleted, storyboards: () => window.ASPECT_STORYBOARDS.view() };
+  const TITLES = { overview: 'Overview', runs: 'All runs', upload: 'Upload test run', skills: 'Evaluating skills', archive: 'Video archive', deleted: 'Recently deleted', storyboards: 'Storyboards' };
+  const NAV_FOR = { overview: 'overview', runs: 'overview', upload: 'upload', skills: 'skills', archive: 'archive', deleted: 'archive', storyboards: 'storyboards' };
 
   let lastFocusBeforeModal = null;
 
@@ -2277,6 +2277,9 @@
 
   ['play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'seeked'].forEach(type =>
     document.addEventListener(type, e => { const card = e.target.closest && e.target.closest('[data-real-player]'); if (card) syncRealPlayer(card); }, true));
+
+  // Storyboards live in js/storyboards.js; these are the pieces of this file they reuse.
+  window.ASPECT_STORYBOARDS.init({ state, render, go, esc, ic, tag, toast, askConfirm, freshUpload, padSkillNumber });
 
   window.addEventListener('hashchange', onRoute);
   window.addEventListener('resize', balanceSkillsTable);

@@ -152,6 +152,15 @@
 
   function currentUser() { return session && session.user ? session.user : null; }
 
+  // For this site's own /api endpoints, which check the caller's session themselves.
+  // Refreshes first when the stored token has expired or is about to.
+  async function accessToken() {
+    if (!session) return null;
+    if (session.refresh_token && session.expires_at && Date.now() / 1000 > session.expires_at - 60) await refreshSession(await config());
+    markActive();
+    return session.access_token || null;
+  }
+
   async function uploadVideo(path, file) {
     const contentType = /\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4';
     return request(`storage/v1/object/benchmark-videos/${path.split('/').map(encodeURIComponent).join('/')}`, {
@@ -232,6 +241,7 @@
     signIn,
     signOut,
     currentUser,
+    accessToken,
     uploadVideo,
     signedVideoUrl,
     signedVideoUrls,

@@ -2,6 +2,24 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+// /api/plan is written for Vercel (req.body, res.status().json()); this runs the same file locally.
+const planHandler = createRequire(import.meta.url)('./api/plan.js');
+async function runPlan(req, res) {
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 6 * 1024 * 1024) { res.writeHead(413, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Request too large.' })); return; }
+  }
+  try { req.body = raw ? JSON.parse(raw) : {}; } catch { req.body = {}; }
+  let status = 200;
+  await planHandler(req, {
+    setHeader: (name, value) => res.setHeader(name, value),
+    status(code) { status = code; return this; },
+    json(body) { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); }
+  });
+}
 
 const root = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const port = Number(process.env.PORT || 5173);
@@ -34,6 +52,8 @@ createServer(async (req, res) => {
     res.end(JSON.stringify({ url, publishableKey }));
     return;
   }
+
+  if (pathname === '/api/plan') { await runPlan(req, res); return; }
 
   const requested = pathname === '/' ? 'index.html' : decodeURIComponent(pathname.slice(1));
   const target = resolve(root, requested);
