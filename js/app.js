@@ -327,6 +327,134 @@
 
   /* ---------------------------------------------------------------- views */
 
+  /* ------------------------------------------------------------- account */
+  // Only the email is stored, so the name is read from it: "emily.dong@…" shows as Emily Dong.
+  function accountName(email) {
+    const local = String(email || '').split('@')[0].replace(/[._-]+/g, ' ').replace(/\d+/g, ' ').trim();
+    return local ? local.split(/\s+/).map(w => w[0].toUpperCase() + w.slice(1)).join(' ') : 'Account';
+  }
+  function renderAccount() {
+    const user = state.authUser;
+    const box = $('#profile');
+    if (!box || !user) return;
+    const email = user.email || '';
+    const name = accountName(email);
+    box.hidden = false;
+    $('#profile-name').textContent = name;
+    $('#profile-email').textContent = email;
+    $('#profile-menu-email').textContent = email;
+    $('#profile-avatar').textContent = name.split(' ').slice(0, 2).map(w => w[0]).join('');
+    $('#profile-btn').setAttribute('aria-label', `Account: ${name}, ${email}`);
+    // Sidebar counts: videos in the archive, and storyboards once they've loaded.
+    const counts = { archive: activeRuns().length, storyboards: window.ASPECT_STORYBOARDS.count() };
+    document.querySelectorAll('[data-nav-count]').forEach(el => {
+      const n = counts[el.dataset.navCount];
+      el.textContent = n == null || n === 0 ? '' : String(n);
+    });
+  }
+  function setProfileMenu(open) {
+    const menu = $('#profile-menu'), btn = $('#profile-btn');
+    if (!menu || !btn) return;
+    menu.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) $('#sign-out').focus();
+  }
+
+  /* ------------------------------------------------------------ overview */
+  const RANGE_DAYS = { Day: 1, Week: 7, Month: 30, Year: 365 };
+  const RANGE_PREV = { Day: 'yesterday', Week: 'previous 7 days', Month: 'previous 30 days', Year: 'previous year' };
+  // The same-length window just before the selected one, for the "vs previous" change.
+  function previousRangeRuns(range) {
+    if (!RANGE_DAYS[range]) return null;
+    const now = new Date();
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    end.setDate(end.getDate() - (RANGE_DAYS[range] - 1)); // start of the current window
+    const start = new Date(end); start.setDate(start.getDate() - RANGE_DAYS[range]);
+    return activeRuns().filter(run => ts(run) >= start.getTime() && ts(run) < end.getTime());
+  }
+  // Change vs the previous window. `goodWhenUp` decides green or red: more tokens per run is worse.
+  function kpiChange(now, before, { goodWhenUp = true, points = false, prevLabel }) {
+    if (!Number.isFinite(now) || !Number.isFinite(before) || (!points && before === 0)) {
+      return `<p class="kpi-note">No runs in the ${esc(prevLabel)}</p>`;
+    }
+    const diff = points ? Math.round(now - before) : Math.round((now - before) / before * 100);
+    const good = diff === 0 ? null : (diff > 0) === goodWhenUp;
+    const cls = good == null ? 'flat' : good ? 'good' : 'bad';
+    const arrow = diff > 0 ? '↑' : diff < 0 ? '↓' : '';
+    return `<div class="kpi-foot"><span class="kpi-change ${cls}">${arrow ? arrow + ' ' : ''}${Math.abs(diff)}${points ? ' pts' : '%'}</span><span class="kpi-note">vs ${esc(prevLabel)}</span></div>`;
+  }
+  // Buckets for the Runs and quality chart: hours for Day, days for Week and Month, months for Year and All.
+  function chartBuckets(range, runs) {
+    const now = new Date();
+    const buckets = [];
+    if (range === 'Day') {
+      for (let h = 0; h < 24; h++) {
+        const s = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h);
+        buckets.push({ start: s, end: new Date(s.getTime() + 3600000), label: h === 0 ? '12am' : h < 12 ? h + 'am' : h === 12 ? '12pm' : (h - 12) + 'pm', title: s.toLocaleTimeString('en-US', { hour: 'numeric' }) });
+      }
+    } else if (range === 'Week' || range === 'Month') {
+      const n = RANGE_DAYS[range];
+      for (let i = n - 1; i >= 0; i--) {
+        const s = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const e = new Date(s); e.setDate(e.getDate() + 1);
+        const label = MONTHS[s.getMonth()] + ' ' + s.getDate();
+        buckets.push({ start: s, end: e, label, title: label });
+      }
+    } else {
+      let first = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+      if (range === 'All' && runs.length) {
+        const earliest = new Date(Math.min(...runs.map(ts)));
+        first = new Date(earliest.getFullYear(), earliest.getMonth(), 1);
+      }
+      for (let s = first; s <= now; s = new Date(s.getFullYear(), s.getMonth() + 1, 1)) {
+        const e = new Date(s.getFullYear(), s.getMonth() + 1, 1);
+        buckets.push({ start: s, end: e, label: MONTHS[s.getMonth()], title: MONTHS[s.getMonth()] + ' ' + s.getFullYear() });
+      }
+    }
+    return buckets.map(b => {
+      const inB = runs.filter(r => ts(r) >= b.start.getTime() && ts(r) < b.end.getTime());
+      const q = inB.map(r => Number.parseFloat(r.quality)).filter(Number.isFinite);
+      return { ...b, count: inB.length, quality: q.length ? q.reduce((a, c) => a + c, 0) / q.length : null };
+    });
+  }
+  function runsQualityChart(range, runs) {
+    const buckets = chartBuckets(range, runs);
+    const n = buckets.length;
+    const maxCount = Math.max(1, ...buckets.map(b => b.count));
+    const step = maxCount <= 4 ? 1 : Math.ceil(maxCount / 4);
+    const top = Math.ceil(maxCount / step) * step;
+    const qs = buckets.map(b => b.quality).filter(v => v != null);
+    const qLo = qs.length ? Math.max(0, Math.min(4, Math.floor(Math.min(...qs) - 0.3))) : 0;
+    const qTicks = []; for (let v = 5; v >= qLo; v--) qTicks.push(v);
+    const yQ = v => (5 - v) / (5 - qLo) * 100; // % from the top
+    const x = i => (i + 0.5) / n * 100;
+    const pts = buckets.map((b, i) => b.quality == null ? null : [x(i), yQ(b.quality)]).filter(Boolean);
+    const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join(' ');
+    const labelEvery = Math.ceil(n / 6);
+    const xLabels = buckets.map((b, i) => (n - 1 - i) % labelEvery === 0 ? `<span style="left:${x(i).toFixed(2)}%">${esc(b.label)}</span>` : '').join('');
+    const countTicks = []; for (let v = top; v >= 0; v -= step) countTicks.push(v);
+    if (!runs.length) return '<div class="rq-empty">No test runs in this time range yet.</div>';
+    return `<div class="rq-chart">
+        <div class="rq-axis rq-axis-left" aria-hidden="true">${qTicks.map(v => `<span style="top:${yQ(v).toFixed(2)}%">${v.toFixed(1)}</span>`).join('')}</div>
+        <div class="rq-plot">
+          ${qTicks.map(v => `<i class="rq-grid" style="top:${yQ(v).toFixed(2)}%"></i>`).join('')}
+          <div class="rq-bars">${buckets.map(b => `<div class="rq-col" title="${esc(b.title)}: ${b.count} run${b.count === 1 ? '' : 's'}${b.quality == null ? '' : ', avg quality ' + b.quality.toFixed(1)}"><span class="rq-bar" style="height:${(b.count / top * 100).toFixed(2)}%"></span></div>`).join('')}</div>
+          ${pts.length > 1 ? `<svg class="rq-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${line}" vector-effect="non-scaling-stroke"/></svg>` : ''}
+          ${pts.map(p => `<i class="rq-dot" style="left:${p[0].toFixed(2)}%;top:${p[1].toFixed(2)}%"></i>`).join('')}
+        </div>
+        <div class="rq-axis rq-axis-right" aria-hidden="true">${countTicks.map(v => `<span style="top:${((top - v) / top * 100).toFixed(2)}%">${v}</span>`).join('')}</div>
+        <div class="rq-xaxis" aria-hidden="true">${xLabels}</div>
+      </div>`;
+  }
+  const RANGE_SPAN = { Day: 'by hour, today', Week: 'per day, last 7 days', Month: 'per day, last 30 days', Year: 'per month, last 12 months', All: 'per month, all time' };
+  const RANGE_IN = { Day: 'today', Week: 'in the last 7 days', Month: 'in the last 30 days', Year: 'in the last year', All: 'of all time' };
+  function shareBars(rows, total, colorFor, valueFor) {
+    return rows.map(([label, count]) => {
+      const w = total ? Math.round(count / total * 100) : 0;
+      return `<div class="share-row"><span class="share-label" title="${esc(label)}">${esc(label)}</span><span class="share-track"><span style="width:${w}%${colorFor ? ';background:' + colorFor(label) : ''}"></span></span><span class="share-value">${valueFor(count, w)}</span></div>`;
+    }).join('');
+  }
+
   function viewOverview() {
     const range = state.overview.range;
     const runs = overviewRuns();
@@ -337,19 +465,47 @@
     const completionRate = runs.length
       ? Math.round(runs.filter(run => run.complete === 'Pass').length / runs.length * 100) + '%'
       : '—';
+    // Same three numbers for the window before, so each card can show its change.
+    const prev = previousRangeRuns(range);
+    const avgTokens = list => { const t = list.map(run => toNumber(run.tokens)).filter(Number.isFinite); return t.length ? t.reduce((a, b) => a + b, 0) / t.length : NaN; };
+    const passRate = list => list.length ? list.filter(run => run.complete === 'Pass').length / list.length * 100 : NaN;
+    const prevLabel = RANGE_PREV[range];
+    const change = (a, b, opts) => prev ? kpiChange(a, b, { prevLabel, ...opts }) : '';
     const kpis = [
-      ['Total test runs', runs.length.toLocaleString('en-US')],
-      ['Avg tokens per run', averageTokens],
-      ['Avg completion rate', completionRate]
+      ['Total test runs', runs.length.toLocaleString('en-US'), change(runs.length, prev && prev.length)],
+      ['Avg tokens per run', averageTokens, change(avgTokens(runs), prev && avgTokens(prev), { goodWhenUp: false })],
+      ['Avg completion rate', completionRate, change(passRate(runs), prev && passRate(prev), { points: true })]
     ];
     const recent = runs.slice().sort((a, b) => ts(b) - ts(a)).slice(0, 10);
+    const LEVEL_COLOR = { Single: 'var(--accent-blue)', Combined: 'var(--accent-pink)', Storyboard: 'var(--accent-orange)' };
+    const levelRows = ['Single', 'Combined', 'Storyboard'].map(l => [l, runs.filter(r => r.level === l).length]);
+    const skillCounts = new Map();
+    runs.forEach(r => r.skills.forEach(n => skillCounts.set(n, (skillCounts.get(n) || 0) + 1)));
+    const topSkills = [...skillCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([n, c]) => [padSkillNumber(n), c]);
+    const topMax = topSkills.length ? topSkills[0][1] : 0;
     return `<header class="page-header"><h1 class="page-title">Overview</h1></header>
       <section class="stack-12" aria-label="Summary">
         <div class="segmented" role="group" aria-label="Time range">
           ${['Day', 'Week', 'Month', 'Year', 'All'].map(r => `<button type="button" aria-pressed="${r === range}" data-action="range" data-value="${r}">${r}</button>`).join('')}
         </div>
-        <div class="kpis">${kpis.map(([l, v]) => `<div class="card kpi"><p class="label">${l}</p><div class="value-row"><p class="value">${v}</p></div></div>`).join('')}</div>
+        <div class="kpis">${kpis.map(([l, v, c]) => `<div class="card kpi"><p class="label">${l}</p><div class="value-row"><p class="value">${v}</p></div>${c}</div>`).join('')}</div>
       </section>
+      <div class="overview-charts">
+        <section class="card chart-card" aria-labelledby="rq-title">
+          <h2 class="card-title display-title" id="rq-title">Runs and quality</h2>
+          <p class="chart-sub">Runs uploaded ${RANGE_SPAN[range]}, and their average quality</p>
+          <div class="chart-legend" aria-hidden="true"><span><i class="lg-bar"></i>Runs</span><span><i class="lg-line"></i>Avg quality</span></div>
+          ${runsQualityChart(range, runs)}
+        </section>
+        <section class="card chart-card" aria-labelledby="lvl-title">
+          <h2 class="card-title display-title" id="lvl-title">Runs by level</h2>
+          <p class="chart-sub">Share of runs ${RANGE_IN[range]}</p>
+          ${runs.length ? shareBars(levelRows, runs.length, l => LEVEL_COLOR[l], (c, w) => w + '%') : '<p class="muted">No runs yet.</p>'}
+          <h2 class="card-title display-title chart-gap" id="top-title">Most tested skills</h2>
+          <p class="chart-sub">Runs covering each skill</p>
+          ${topSkills.length ? shareBars(topSkills, topMax, null, c => c) : '<p class="muted">No runs yet.</p>'}
+        </section>
+      </div>
       <section class="card table-card" aria-labelledby="recent-title">
         <div class="table-card-header"><h2 class="card-title display-title" id="recent-title">Most recent runs</h2><span class="spacer"></span>
           <a class="link-btn" href="#/runs">View all runs ${ic('arrow', 14)}</a></div>
@@ -1187,8 +1343,7 @@
     document.querySelectorAll('[data-nav]').forEach(a => {
       if (a.dataset.nav === NAV_FOR[page]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    const signOut = $('#sign-out');
-    if (signOut) signOut.hidden = false;
+    renderAccount();
     balanceSkillsTable();
     fitSkillRows();
     renderModal();
@@ -2035,6 +2190,37 @@
   };
   document.addEventListener('mouseover', placeHeadTip);
   document.addEventListener('focusin', placeHeadTip);
+  // Collapsible sidebar (wide screens). The choice is remembered in this browser only.
+  const COLLAPSE_KEY = 'aspect.sidebarCollapsed';
+  function setSidebarCollapsed(collapsed) {
+    document.getElementById('app').classList.toggle('sidebar-collapsed', collapsed);
+    const btn = $('#collapse-btn');
+    const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    btn.setAttribute('aria-label', label); btn.title = label;
+    btn.setAttribute('aria-expanded', String(!collapsed));
+    // Icons alone need their names on hover.
+    document.querySelectorAll('.sidebar .nav-item').forEach(a => {
+      if (collapsed) a.title = a.querySelector('.nav-label').textContent; else a.removeAttribute('title');
+    });
+    try { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'); } catch { /* storage blocked */ }
+  }
+  let startCollapsed = false;
+  try { startCollapsed = localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { /* storage blocked */ }
+  if (startCollapsed) setSidebarCollapsed(true);
+  $('#collapse-btn').addEventListener('click', () => setSidebarCollapsed(!document.getElementById('app').classList.contains('sidebar-collapsed')));
+
+  // Account menu in the sidebar: the button toggles it; a click elsewhere, Sign out or Escape closes it.
+  document.addEventListener('click', e => {
+    const menu = $('#profile-menu');
+    if (!menu) return;
+    if (e.target.closest('#profile-btn')) setProfileMenu(menu.hidden);
+    else if (!menu.hidden && (!e.target.closest('#profile-menu') || e.target.closest('#sign-out'))) setProfileMenu(false);
+  });
+  document.addEventListener('keydown', e => {
+    const menu = $('#profile-menu');
+    if (e.key === 'Escape' && menu && !menu.hidden) { e.stopImmediatePropagation(); setProfileMenu(false); $('#profile-btn').focus(); }
+  }, true);
+
   document.addEventListener('click', e => {
     if (state.openMenu && !e.target.closest('.dd-wrap')) { state.openMenu = null; render(); }
     const el = e.target.closest('[data-action]');

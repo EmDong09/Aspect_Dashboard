@@ -392,5 +392,12 @@
     document.addEventListener('submit', e => { if (e.target.id === 'sb-form') { e.preventDefault(); planWithAgent(); } });
   }
 
-  window.ASPECT_STORYBOARDS = { init, view };
+  // Sidebar count. Loads the list in the background the first time; null until it has.
+  function count() {
+    if (!ctx || !ctx.state.authUser) return null;
+    ensureLoaded();
+    return S.loaded && !S.loadError ? S.items.length : null;
+  }
+
+  window.ASPECT_STORYBOARDS = { init, view, count };
 })();
