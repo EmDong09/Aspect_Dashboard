@@ -25,7 +25,8 @@
     authUser: null,
     authError: '',
     authLoading: false,
-    overview: { range: 'Week' },
+    overview: { range: 'Month' },
+    activity: { q: '', type: 'All', date: 'Last 30 days', page: 1 },
     runsView: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1 },
     archive: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: TABLE_PAGE_SIZE },
     deleted: { q: '', skills: [], skillSearch: '', level: 'All', quality: 'Any', date: 'All time', sort: 'Newest', page: 1, perPage: TABLE_PAGE_SIZE },
@@ -434,7 +435,7 @@
         <div class="rq-plot">
           ${qTicks.map(v => `<i class="rq-grid" style="top:${yQ(v).toFixed(2)}%"></i>`).join('')}
           ${pts.length > 1 ? `<svg class="rq-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${line}" vector-effect="non-scaling-stroke"/></svg>` : ''}
-          <div class="rq-bars">${buckets.map((b, i) => {
+          <div class="rq-bars" role="group" aria-label="Runs and average quality for each period. Use the arrow keys to move between them.">${buckets.map((b, i) => {
             // Hover or keyboard focus shows a tooltip above the bar or the quality dot, whichever is higher.
             const h = b.count / top * 100;
             const dotTop = b.quality == null ? null : yQ(b.quality);
@@ -442,7 +443,8 @@
             const runsText = `${b.count} run${b.count === 1 ? '' : 's'}`;
             const qText = b.quality == null ? 'No quality score' : b.quality.toFixed(1) + ' / 5';
             const edge = i < n * 0.15 ? ' is-left' : i >= n * 0.85 ? ' is-right' : '';
-            return `<div class="rq-col" tabindex="0" role="img" aria-label="${esc(b.title)}: ${runsText}, average quality ${esc(qText)}">
+            // One Tab stop for the whole chart (the latest bar); arrow keys move between days.
+            return `<div class="rq-col" tabindex="${i === n - 1 ? 0 : -1}" role="img" aria-label="${esc(b.title)}: ${runsText}${b.quality == null ? "" : ", average quality " + esc(qText)}">
               <span class="rq-bar" style="height:${h.toFixed(2)}%"></span>
               ${dotTop == null ? '' : `<i class="rq-dot" style="top:${dotTop.toFixed(2)}%"></i>`}
               <span class="rq-tip${edge}" aria-hidden="true" style="bottom:calc(${(100 - tipTop).toFixed(2)}% + 12px)"><b>${esc(b.title)}</b>
@@ -487,33 +489,68 @@
     const items = [];
     state.runs.forEach(r => {
       const skills = r.skills.map(padSkillNumber).join(' + ');
-      if (r.uploadedMs) items.push({ ms: r.uploadedMs, icon: 'upload', href: r.deleted ? '#/deleted' : '#/runs/' + r.id,
+      if (r.uploadedMs) items.push({ kind: 'Uploads', text: r.file, ms: r.uploadedMs, icon: 'upload', href: r.deleted ? '#/deleted' : '#/runs/' + r.id,
         html: `Uploaded <b>${esc(r.file)}</b>${r.best && !r.deleted ? ' ' + tag('Best', 'green') : ''}`,
         sub: [skills, r.level, r.quality && 'Quality ' + r.quality].filter(Boolean).join(' · ') });
-      if (r.deleted && r.deletedMs) items.push({ ms: r.deletedMs, icon: 'trash', href: '#/deleted',
+      if (r.deleted && r.deletedMs) items.push({ kind: 'Deletions', text: r.file, ms: r.deletedMs, icon: 'trash', href: '#/deleted',
         html: `Deleted <b>${esc(r.file)}</b>`, sub: `In Recently deleted for ${r.daysLeft} more day${r.daysLeft === 1 ? '' : 's'}` });
     });
     (window.ASPECT_STORYBOARDS.recent ? window.ASPECT_STORYBOARDS.recent() : []).forEach(sb => {
-      if (sb.ms) items.push({ ms: sb.ms, icon: 'layers', href: '#/storyboards/' + sb.id,
+      if (sb.ms) items.push({ kind: 'Storyboards', text: sb.title, ms: sb.ms, icon: 'layers', href: '#/storyboards/' + sb.id,
         html: `Planned the storyboard <b>${esc(sb.title)}</b>`, sub: `${sb.shots} shot${sb.shots === 1 ? '' : 's'}${sb.gaps ? ` · ${sb.gaps} not covered by current skills` : ' · All covered by current skills'}` });
     });
     return items.sort((a, b) => b.ms - a.ms);
   }
-  function recentActivity() {
-    const items = activityItems().slice(0, ACTIVITY_SHOWN);
+  // One list, grouped under a day heading whenever the day changes.
+  function activityList(items) {
     let lastDay = '';
-    const list = items.map(it => {
+    return `<ul class="act-list">${items.map(it => {
       const day = dayLabel(it.ms);
       const head = day !== lastDay ? `<li class="act-day" aria-hidden="true">${esc(day)}</li>` : '';
       lastDay = day;
       return `${head}<li><a class="act-item" href="${it.href}"><span class="act-icon" aria-hidden="true">${ic(it.icon, 16)}</span>
         <span class="act-text"><span class="act-title">${it.html}</span><small>${esc(it.sub)}</small></span>
-        <time datetime="${new Date(it.ms).toISOString()}" title="${esc(new Date(it.ms).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))}">${esc(agoText(it.ms))}</time></a></li>`;
-    }).join('');
+        <time datetime="${new Date(it.ms).toISOString()}" title="${esc(new Date(it.ms).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))}"><span class="visually-hidden">${esc(day)}, </span>${esc(agoText(it.ms))}</time></a></li>`;
+    }).join('')}</ul>`;
+  }
+  function recentActivity() {
+    const items = activityItems().slice(0, ACTIVITY_SHOWN);
     return `<section class="card act-card" aria-labelledby="act-title">
-        <h2 class="card-title display-title" id="act-title">Recent activity</h2>
+        <div class="act-head"><h2 class="card-title display-title" id="act-title">Recent activity</h2><span class="spacer"></span>
+          ${items.length ? `<a class="link-btn" href="#/activity">View all ${ic('arrow', 14)}</a>` : ''}</div>
         <p class="chart-sub">Uploads, deletions and storyboards from the team</p>
-        ${items.length ? `<ul class="act-list">${list}</ul>` : '<p class="muted act-empty">Nothing yet. Uploads and storyboards will show here.</p>'}
+        ${items.length ? activityList(items) : '<p class="muted act-empty">Nothing yet. Uploads and storyboards will show here.</p>'}
+      </section>`;
+  }
+
+  // Recent activity page: everything, with search, type and date filters, 30 at a time.
+  const ACTIVITY_PAGE = 30;
+  const ACTIVITY_DAYS = { 'Last 7 days': 7, 'Last 30 days': 30, 'Last year': 365, 'All time': null };
+  const activityFiltered = v => {
+    const q = v.q.trim().toLowerCase(), days = ACTIVITY_DAYS[v.date];
+    const since = days ? Date.now() - days * 86400000 : 0;
+    return activityItems().filter(it => (v.type === 'All' || it.kind === v.type) && it.ms >= since && (!q || it.text.toLowerCase().includes(q)));
+  };
+  const activityFiltersOn = v => v.q || v.type !== 'All' || v.date !== 'Last 30 days';
+  function viewActivity() {
+    const v = state.activity;
+    const all = activityFiltered(v);
+    const shown = all.slice(0, v.page * ACTIVITY_PAGE);
+    const empty = activityItems().length === 0;
+    return `<header class="page-header"><div class="title-stack"><a class="back-link" href="#/overview">${ic('arrowL', 14)} Back</a><h1 class="page-title">Recent activity</h1></div></header>
+      <div class="filters">
+        <label class="search lg">${ic('search', 16)}<input id="activity-q" data-bind="activity.q" data-live value="${esc(v.q)}" placeholder="Search" aria-label="Search activity by file or storyboard name" autocomplete="off"></label>
+        ${dropdown('activity-type', 'Type: ' + v.type, singleMenu('activity.type', ['All', 'Uploads', 'Deletions', 'Storyboards'], v.type))}
+        ${dropdown('activity-date', 'Date: ' + v.date, singleMenu('activity.date', Object.keys(ACTIVITY_DAYS), v.date))}
+        <span class="spacer"></span>
+        <button type="button" class="link-btn clear-filters" data-action="clear-activity" ${activityFiltersOn(v) ? '' : 'disabled'}>${ic('x', 14)} Clear filters</button>
+      </div>
+      <p class="visually-hidden" role="status">${all.length} item${all.length === 1 ? '' : 's'}</p>
+      <section class="card act-card" aria-label="Activity">
+        ${shown.length ? activityList(shown)
+          : empty ? emptyBox('No activity yet', 'Uploads, deletions and storyboards will show here.', uploadLink)
+          : emptyBox('Nothing matches these filters', v.date !== 'All time' ? 'Try a longer date range, or clear the filters.' : 'Try a different search, or clear the filters.', `<button type="button" class="link-btn" data-action="clear-activity">${ic('x', 14)} Clear filters</button>`)}
+        ${all.length > shown.length ? `<div class="act-more"><span class="muted">Showing ${shown.length} of ${all.length}</span><button type="button" class="btn btn-secondary btn-sm" data-action="activity-more">Show ${Math.min(ACTIVITY_PAGE, all.length - shown.length)} more</button></div>` : ''}
       </section>`;
   }
 
@@ -574,7 +611,7 @@
           <a class="link-btn" href="#/runs">View all runs ${ic('arrow', 14)}</a></div>
         <div class="table-scroll"><table class="table table-runs">
           <thead><tr>${RUN_HEAD.map(h => runHeadCell(h, 'ov')).join('')}</tr></thead>
-          <tbody>${recent.length ? recent.map(r => `<tr class="clickable ${r.id === state.route.id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r, '#/overview/' + r.id)}</tr>`).join('') : '<tr><td colspan="9" class="muted">No test runs in this time range yet.</td></tr>'}</tbody>
+          <tbody>${recent.length ? recent.map(r => `<tr class="clickable ${r.id === state.route.id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r, '#/overview/' + r.id)}</tr>`).join('') : activeRuns().length ? emptyRow(9, 'No test runs in this time range', 'Pick a longer range above to see earlier runs.') : emptyRow(9, 'No test runs yet', 'Upload your first run to start tracking quality.', uploadLink)}</tbody>
         </table></div>
       </section>`;
   }
@@ -629,9 +666,10 @@
         <div class="table-scroll"><table class="table table-runs">
           <thead><tr>${RUN_HEAD.map(h => runHeadCell(h, 'runs')).join('')}</tr></thead>
           <tbody>${rows.length ? rows.map(r => `<tr class="clickable ${r.id === id ? 'is-selected' : ''}" data-action="open-run" data-id="${r.id}">${runRowCells(r, '#/runs/' + r.id)}</tr>`).join('')
-            : `<tr><td colspan="9" class="muted" style="text-align:center;height:120px">No runs match these filters.</td></tr>`}</tbody>
+            : activeRuns().length ? emptyRow(9, 'No runs match these filters', 'Try another skill, level or date range.', clearLink('runsView'))
+            : emptyRow(9, 'No test runs yet', 'Runs you upload show here with their scores.', uploadLink)}</tbody>
         </table></div>
-        <div class="table-footer"><span class="count">Showing ${list.length ? start + 1 : 0}–${start + rows.length} of ${list.length} run${list.length === 1 ? '' : 's'}</span><span class="spacer"></span>${pagination('runsView', v.page, pages)}</div>
+        ${!list.length ? '' : `<div class="table-footer"><span class="count">Showing ${list.length ? start + 1 : 0}–${start + rows.length} of ${list.length} run${list.length === 1 ? '' : 's'}</span><span class="spacer"></span>${pagination('runsView', v.page, pages)}</div>`}
       </section>`;
   }
 
@@ -640,6 +678,11 @@
   }
   const filtersActive = v => v.q || v.skills.length || v.level !== 'All' || (v.quality && v.quality !== 'Any') || (v.date && v.date !== 'All time') || (v.sort && v.sort !== 'Newest');
   // Always shown on the right of the filter row; disabled until a filter or search is set.
+  // Empty states: one for "nothing yet" (with the next step) and one for "nothing matches" (with Clear filters).
+  const uploadLink = `<a class="link-btn" href="#/upload">${ic('upload', 14)} Upload a test run</a>`;
+  const emptyBox = (title, text, action) => `<div class="empty"><b>${title}</b>${text}${action ? `<span class="empty-action">${action}</span>` : ''}</div>`;
+  const emptyRow = (cols, title, text, action) => `<tr><td colspan="${cols}" class="empty-cell">${emptyBox(title, text, action)}</td></tr>`;
+  const clearLink = scope => `<button type="button" class="link-btn" data-action="clear-filters" data-scope="${scope}">${ic('x', 14)} Clear filters</button>`;
   const clearFiltersBtn = (scope, v) => `<button type="button" class="link-btn clear-filters" data-action="clear-filters" data-scope="${scope}" ${filtersActive(v) ? '' : 'disabled'}>${ic('x', 14)} Clear filters</button>`;
 
   // Archive thumbnails: a still from 3 seconds in, so the card shows what the run is about
@@ -713,7 +756,7 @@
         <span class="duration">${r.duration}</span>
       </div>
       <div class="vcard-body">
-        <div class="vcard-title-row"><h3 class="vcard-title">${esc(r.file)}</h3><span class="vcard-date">${fmtShort(r.date)}</span></div>
+        <div class="vcard-title-row"><h2 class="vcard-title">${esc(r.file)}</h2><span class="vcard-date">${fmtShort(r.date)}</span></div>
         <div class="tag-row is-capped">${skillTagsCapped(r.skills, r.id)}</div>
       </div>
       <a class="vcard-open" href="#/archive/${r.id}" aria-label="View details for ${esc(r.file)}"></a>
@@ -729,7 +772,7 @@
     if (v.page > pages) v.page = pages;
     const start = (v.page - 1) * per;
     const items = list.slice(start, start + per);
-    return `<header class="page-header"><h1 class="page-title">Video archive</h1><span class="spacer"></span>
+    return `<header class="page-header"><h1 class="page-title">Archive</h1><span class="spacer"></span>
         <a class="ghost-btn" href="#/deleted">${ic('trash', 16)} View recently deleted</a>
       </header>
       <div class="filters">
@@ -739,13 +782,15 @@
         ${clearFiltersBtn('archive', v)}
       </div>
       ${items.length ? `<section class="video-grid" aria-label="Videos">${items.map(archiveCard).join('')}</section>`
-        : `<div class="empty"><b>${v.q.trim() ? `No videos named “${esc(v.q.trim())}”` : 'No videos match these filters'}</b>${v.q.trim() ? 'Check the spelling, or search part of the file name.' : 'Try another skill or level, or clear the filters.'}</div>`}
+        : !activeRuns().length ? emptyBox('No videos yet', 'Every test run you upload is kept here with its video.', uploadLink)
+        : emptyBox(v.q.trim() ? `No videos named “${esc(v.q.trim())}”` : 'No videos match these filters', v.q.trim() ? 'Check the spelling, or search part of the file name.' : 'Try another skill, level or date range.', clearLink('archive'))}
       ${videoGridFooter('archive', list.length, start, items.length, pages)}`;
   }
 
   // Under the Video archive and Recently deleted grids: count, Per page and page buttons.
   function videoGridFooter(scope, total, start, shown, pages) {
     const v = state[scope];
+    if (!total) return ''; // the empty state says it all
     return `<div class="table-footer" style="border:0;padding:0">
         <span class="count">Showing ${total ? start + 1 : 0}–${start + shown} of ${total} video${total === 1 ? '' : 's'}</span><span class="spacer"></span>
         <label class="per-page" for="${scope}-per-page">Per page <input class="per-page-input" id="${scope}-per-page" data-scope="${scope}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" value="${v.perPage}" role="spinbutton" aria-valuemin="1" aria-valuemax="${MAX_PER_PAGE}" aria-valuenow="${v.perPage}" aria-label="Videos per page" title="Type 1–${MAX_PER_PAGE}, or use the arrow keys"></label>
@@ -777,14 +822,15 @@
       ${items.length ? `<section class="video-grid" aria-label="Deleted videos">${items.map(r => `<article class="vcard is-deleted">
           <div class="vcard-thumb">${midThumb(r)}<span class="tl">${levelTag(r.level)}</span><span class="duration">${r.duration}</span></div>
           <div class="vcard-body">
-            <div class="vcard-title-row"><h3 class="vcard-title">${esc(r.file)}</h3><span class="days-left ${r.daysLeft <= 3 ? 'urgent' : ''}">${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'} left</span></div>
+            <div class="vcard-title-row"><h2 class="vcard-title">${esc(r.file)}</h2><span class="days-left ${r.daysLeft <= 3 ? 'urgent' : ''}">${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'} left</span></div>
             <div class="tag-row is-capped">${skillTagsCapped(r.skills, r.id)}</div>
             <div class="deleted-actions">
               <button type="button" class="btn btn-secondary btn-sm" data-action="restore" data-id="${r.id}">${ic('restore', 14)} Restore</button>
               <button type="button" class="link-danger" data-action="delete-forever" data-id="${r.id}">Delete forever</button>
             </div>
           </div></article>`).join('')}</section>`
-        : `<div class="empty"><b>${total ? 'No deleted videos match these filters' : 'Nothing here'}</b>${total ? 'Try another skill or level.' : 'Videos you delete from the archive will appear here for 30 days.'}</div>`}
+        : total ? emptyBox('No deleted videos match these filters', 'Try another skill, level or date range.', clearLink('deleted'))
+        : emptyBox('Nothing here', 'Videos you delete from the archive stay here for 30 days, so you can restore them.', `<a class="link-btn" href="#/archive">${ic('arrowL', 14)} Back to Archive</a>`)}
       ${videoGridFooter('deleted', list.length, start, items.length, pages)}`;
   }
 
@@ -813,7 +859,7 @@
         <td><div class="skill-cell"><b>${esc(padSkillNumber(s.name))}</b><span class="desc">${esc(s.desc || '')}</span></div></td>
         <td>${esc(s.tests)}</td><td><div class="tag-row">${s.levels.map(levelTag).join('') || '<span class="muted">—</span>'}</div></td>
         <td>${esc(s.best)}</td><td>${esc(s.cost)}</td><td class="muted">${esc(s.last)}</td></tr>`).join('')
-        : (paginate(shown), noMatch(6));
+        : (paginate(shown), state.skills.length ? noMatch(6) : emptyRow(6, 'No skills yet', 'Skills are added when you upload a test run that uses them.', uploadLink));
     } else {
       // The search filters the editable rows too (by current or original name, or description).
       // Rows it hides keep their edits and are still saved; new rows always stay in view.
@@ -840,7 +886,7 @@
           <td style="text-align:right"><button type="button" class="icon-btn" data-action="remove-skill" data-index="${i}" aria-label="Remove ${esc(row.name || 'new skill')}">${ic('trash', 16)}</button></td></tr>`;
       }).join('') || (sq ? noMatch(head.length + 1) : '');
     }
-    return `<header class="page-header"><h1 class="page-title">Evaluating skills</h1></header>
+    return `<header class="page-header"><h1 class="page-title">Skills</h1></header>
       <div class="filters">
         <label class="search lg">${ic('search', 16)}<input id="skills-q" data-bind="skillsView.q" data-live value="${esc(state.skillsView.q)}" placeholder="Search skills" aria-label="Search skills by name or description" autocomplete="off"></label>
         ${editing
@@ -852,7 +898,7 @@
         <div class="table-scroll"><table class="table skills-table ${editing ? '' : 'with-desc'}">
           <thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join('')}${editing ? '<th><span class="visually-hidden">Remove</span></th>' : ''}</tr></thead>
           <tbody>${editing ? `<tr class="add-skill-row"><td colspan="${head.length + 1}"><button type="button" class="link-btn" data-action="add-skill" ${state.skillsSaving ? 'disabled' : ''}>${ic('plus', 14)} Add skill</button></td></tr>` : ''}${body}</tbody></table></div>
-        <div class="table-footer"><span class="count">Showing ${total ? start + 1 : 0}–${start + onPage} of ${total} skill${total === 1 ? '' : 's'}</span><span class="spacer"></span>${pagination('skillsView', sv.page, pages)}</div>
+        ${!total ? '' : `<div class="table-footer"><span class="count">Showing ${total ? start + 1 : 0}–${start + onPage} of ${total} skill${total === 1 ? '' : 's'}</span><span class="spacer"></span>${pagination('skillsView', sv.page, pages)}</div>`}
       </section>`;
   }
 
@@ -1068,7 +1114,7 @@
             ${fieldError(err.skills)}
             ${newSkills.length ? `<div class="new-skill-descs">${newSkills.map((n, i) => `<div class="field">
               <label class="field-label" for="up-new-desc-${i}">Short description for “${esc(n)}”</label>
-              <p class="field-hint" id="up-new-desc-hint-${i}">This skill will be added to the Evaluating skills page once you upload this run</p>
+              <p class="field-hint" id="up-new-desc-hint-${i}">This skill will be added to the Skills page once you upload this run</p>
               <input class="input" id="up-new-desc-${i}" data-new-skill-desc="${esc(n)}" value="${esc(u.newSkillDescs[n] || '')}" maxlength="160" placeholder="What this skill does, in one line" autocomplete="off" aria-describedby="up-new-desc-hint-${i}"></div>`).join('')}</div>` : ''}
           </div>
           <div class="field-row">
@@ -1364,6 +1410,7 @@
         <section class="card chart-card">${sk('45%', 16)}${[80, 55, 30].map(w => `<div class="skel-share">${sk('30%', 10)}${sk(w + '%', 8)}</div>`).join('')}${sk('50%', 16, ';margin-top:20px')}${[90, 70, 60, 45].map(w => `<div class="skel-share">${sk('30%', 10)}${sk(w + '%', 8)}</div>`).join('')}</section></div>
         ${skTable(['26%', '9%', '9%', '8%', '8%', '8%', '10%', '9%', '8%'], 5)}`;
     else if (page === 'archive' || page === 'deleted') body = `${skFilters(4)}<section class="video-grid">${Array.from({ length: 8 }, () => `<div class="vcard"><div class="vcard-thumb skel-thumb"></div><div class="vcard-body">${sk('70%', 14)}${sk('45%', 22, ';border-radius:999px')}</div></div>`).join('')}</section>`;
+    else if (page === 'activity') body = `${skFilters(2)}<section class="card act-card">${Array.from({ length: 8 }, (_, i) => `<div class="skel-act">${sk('32px', 32, ';border-radius:50%')}<span class="skel-stack" style="flex:1">${sk(['46%', '38%', '52%', '42%'][i % 4], 12)}${sk(['30%', '26%', '34%', '28%'][i % 4], 10)}</span>${sk('44px', 10)}</div>`).join('')}</section>`;
     else if (page === 'skills') body = skTable(['34%', '14%', '14%', '14%', '14%'], 7);
     else if (page === 'storyboards') body = skTable(['36%', '8%', '9%', '10%', '11%', '10%', '10%'], 3);
     else if (page === 'upload') body = `<section class="card skel-form">${[0, 1, 2, 3].map(() => `${sk('22%', 12)}${sk('100%', 44, ';border-radius:10px;margin:8px 0 20px')}`).join('')}</section>`;
@@ -1371,9 +1418,9 @@
     return `<div class="skel-page" aria-busy="true">${title}${status}${body}</div>`;
   }
 
-  const VIEWS = { overview: viewOverview, runs: viewRuns, upload: viewUpload, skills: viewSkills, archive: viewArchive, deleted: viewDeleted, storyboards: () => window.ASPECT_STORYBOARDS.view() };
-  const TITLES = { overview: 'Overview', runs: 'All runs', upload: 'Upload test run', skills: 'Evaluating skills', archive: 'Video archive', deleted: 'Recently deleted', storyboards: 'Storyboards' };
-  const NAV_FOR = { overview: 'overview', runs: 'overview', upload: 'upload', skills: 'skills', archive: 'archive', deleted: 'archive', storyboards: 'storyboards' };
+  const VIEWS = { activity: viewActivity, overview: viewOverview, runs: viewRuns, upload: viewUpload, skills: viewSkills, archive: viewArchive, deleted: viewDeleted, storyboards: () => window.ASPECT_STORYBOARDS.view() };
+  const TITLES = { activity: 'Recent activity', overview: 'Overview', runs: 'All runs', upload: 'Upload test run', skills: 'Skills', archive: 'Archive', deleted: 'Recently deleted', storyboards: 'Storyboards' };
+  const NAV_FOR = { activity: 'overview', overview: 'overview', runs: 'overview', upload: 'upload', skills: 'skills', archive: 'archive', deleted: 'archive', storyboards: 'storyboards' };
 
   let lastFocusBeforeModal = null;
 
@@ -2068,6 +2115,7 @@
       }
       case 'set': {
         setPath(el.dataset.path, val);
+        if (el.dataset.path.startsWith('activity.')) state.activity.page = 1;
         if (!('keepOpen' in el.dataset)) { const key = state.openMenu; state.openMenu = null; render(); const b = document.getElementById('dd-' + key); b && b.focus(); }
         else render();
         break;
@@ -2077,6 +2125,14 @@
         v.skills = v.skills.includes(val) ? v.skills.filter(s => s !== val) : v.skills.concat(val);
         if ('page' in v) v.page = 1;
         render(); break;
+      }
+      case 'clear-activity': Object.assign(state.activity, { q: '', type: 'All', date: 'Last 30 days', page: 1 }); render(); break;
+      case 'activity-more': {
+        const before = document.querySelectorAll('.act-list .act-item').length;
+        state.activity.page += 1; render();
+        const next = document.querySelectorAll('.act-list .act-item')[before]; // keep keyboard users in place
+        if (next) next.focus({ preventScroll: true });
+        break;
       }
       case 'clear-skill-filter': state[el.dataset.scope].skills = []; render(); break;
       case 'clear-filters': {
@@ -2353,6 +2409,17 @@
     v.removeAttribute('crossorigin'); v.src = v.dataset.src;
   }, true);
 
+  // Runs and quality chart: Left/Right (and Home/End) move between days.
+  document.addEventListener('keydown', e => {
+    const col = e.target.closest && e.target.closest('.rq-col');
+    if (!col || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const cols = [...col.parentElement.children];
+    const i = cols.indexOf(col);
+    const next = cols[e.key === 'Home' ? 0 : e.key === 'End' ? cols.length - 1 : Math.max(0, Math.min(cols.length - 1, i + (e.key === 'ArrowLeft' ? -1 : 1)))];
+    e.preventDefault();
+    cols.forEach(c => { c.tabIndex = c === next ? 0 : -1; });
+    next.focus();
+  });
   document.addEventListener('input', e => {
     const el = e.target;
     if (el.classList.contains('per-page-input')) {

@@ -327,7 +327,7 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  // Opens Upload test with the level, skills, prompt and fidelity filled in from this plan.
+  // Opens Upload with the level, skills, prompt and fidelity filled in from this plan.
   function logRun(item) {
     const u = ctx.state.upload;
     if (u.step !== 1 || u.video || u.skills.length || u.prompt.trim()) { ctx.toast('Finish or cancel the upload already in progress first.'); return; }

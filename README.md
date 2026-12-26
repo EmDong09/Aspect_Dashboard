@@ -45,7 +45,7 @@ Do not open `index.html` directly or use a static-only server; the app needs `/a
 2. **Plan storyboard.** `POST /api/plan` sends the storyboard and the current skill list to Claude and gets back a shot list: timing, the media to look for, on-screen text, the skill for each shot, the transition into the next shot, and anything no skill covers. It also lists the skills that should exist but do not, including pipeline steps such as finding media, assembling the timeline, audio and rendering.
 3. **Review.** Add or remove skills per shot and change transitions. Edits save as you make them.
 4. **Copy agent brief** or **Download plan.** The brief is the prompt for the agent that has After Effects and the Aspect drive. The dashboard cannot drive After Effects itself.
-5. **Score.** After the run, mark each shot Matches, Partly or Misses. Adherence counts a partial as half. **Log the run** opens Upload test with the Storyboard level, the plan's skills, the brief as the prompt and adherence as Fidelity filled in.
+5. **Score.** After the run, mark each shot Matches, Partly or Misses. Adherence counts a partial as half. **Log the run** opens Upload with the Storyboard level, the plan's skills, the brief as the prompt and adherence as Fidelity filled in.
 
 Setup:
 
@@ -82,7 +82,7 @@ removes both objects. Use disposable test files and remove the test runs afterwa
 
 | Route | Figma frame | What works |
 | --- | --- | --- |
-| `#/overview` | 01 · Overview | Day/Week/Month/Year/All toggle (Day is today; Week, Month and Year are the last 7, 30 and 365 days), live run-count, average-token and completion metrics, and up to 10 recent runs in the selected range (each shows its skill name). The table is read-only; runs open from All runs and Video archive. |
+| `#/overview` | 01 · Overview | Day/Week/Month/Year/All toggle, Month by default (Day is today; Week, Month and Year are the last 7, 30 and 365 days), live run-count, average-token and completion metrics, and up to 10 recent runs in the selected range (each shows its skill name). The table is read-only; runs open from All runs and Archive. |
 | `#/runs` | 01b · All runs | Search, Skill/Level/Quality/Date filters, sort, pagination, Export CSV of the filtered rows. |
 | `#/runs/:id` | 01c · Run detail | Run modal with private video playback, skills, level, token cost, prompt, benchmark results, feedback, **Edit** and "Open in archive". |
 | `#/upload` | 02, 02b, 03, 04b, 05, 05b | Four steps. **Enter run**: run details (skills with add-new, level, token cost, prompt, drag-and-drop video) and benchmark results from local testing (Complete, Editable, Fidelity %, Quality / 5). **Review & upload**: run info and results as cards; Upload run saves the run. **Quality check**: compare against the current best for that skill and level. **Feedback**: what you liked and what to change, plus an optional suggested prompt you can edit and copy. |
@@ -96,7 +96,7 @@ removes both objects. Use disposable test files and remove the test runs afterwa
 - **Uploading a run** accepts MP4 and MOV files, stores them in the private bucket with the matching content type, and saves run details and skill links in Postgres. The first run for a selected skill set and level stays unranked. A later matching run opens Quality check so a reviewer can compare both and choose Best. Feedback is saved when submitted.
 - **Editing a run** (Edit on the run details card) can change only the benchmark results (Completion, Editability, Fidelity, Quality), the original prompt and the feedback. Skills, level, token cost and the video are read-only and are never sent in the update, because skills and level decide which run is Best.
 - **The run details card** keeps the Original prompt box level with the bottom of the video and lines up "What you liked" with "Benchmark results". The prompt and feedback boxes scroll when the text is long. The editing card keeps the same size and layout as the normal card.
-- **Evaluating skills stats** (tests covering, levels, best quality, last run) are recalculated from the loaded runs whenever the page renders, so new uploads show up without refreshing.
+- **Skills page stats** (tests covering, levels, best quality, last run) are recalculated from the loaded runs whenever the page renders, so new uploads show up without refreshing.
 - **Archive thumbnails** show a frame from the middle of each video and are reused while filtering, so the grid doesn't reload.
 - **Removing a skill** moves runs tagged *only* with that skill to Recently deleted. This matches the warning in the Figma file. **Renaming a skill** updates every run that uses it.
 - **Escape** closes menus and dialogs. Focus stays inside open dialogs, and every control works from the keyboard.
