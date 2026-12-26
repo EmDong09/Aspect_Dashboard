@@ -8,37 +8,62 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Bricolage+Grotesque:opsz,wght@12..96,600&display=swap">
   <link rel="stylesheet" href="css/styles.css">
   <script src="js/icons.js" defer></script>
   <script src="js/data.js" defer></script>
+  <script src="js/supabase.js" defer></script>
+  <script src="js/plan-shape.js" defer></script>
+  <script src="js/storyboards.js" defer></script>
   <script src="js/app.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#view">Skip to content</a>
   <div class="app" id="app">
     <aside class="sidebar" aria-label="Primary">
-      <a class="logo" href="#/overview" aria-label="Aspect, overview">
-        <img src="assets/aspect-mark.svg" alt="" width="27" height="22">
-        <span>aspect</span>
-      </a>
+      <div class="sidebar-top">
+        <a class="logo" href="#/overview" aria-label="Aspect, overview">
+          <img src="assets/aspect-mark.svg" alt="" width="27" height="22">
+          <span>Aspect</span>
+        </a>
+        <button type="button" class="collapse-btn" id="collapse-btn" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        </button>
+      </div>
       <nav aria-label="Main navigation" style="display:contents">
-        <a class="nav-item" href="#/overview" data-nav="overview">Overview</a>
-        <a class="nav-item" href="#/upload" data-nav="upload">Upload test</a>
-        <a class="nav-item" href="#/skills" data-nav="skills">Evaluating skills</a>
-        <a class="nav-item" href="#/archive" data-nav="archive">Video archive</a>
+        <a class="nav-item" href="#/overview" data-nav="overview"><svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span class="nav-label">Overview</span></a>
+        <a class="nav-item" href="#/upload" data-nav="upload"><svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><span class="nav-label">Upload</span></a>
+        <a class="nav-item" href="#/storyboards" data-nav="storyboards"><svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg><span class="nav-label">Storyboards</span></a>
+        <a class="nav-item" href="#/skills" data-nav="skills"><svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg><span class="nav-label">Skills</span></a>
+        <a class="nav-item" href="#/archive" data-nav="archive"><svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg><span class="nav-label">Archive</span></a>
       </nav>
       <div class="sidebar-flex"></div>
-      <div class="token-spend">
-        <p class="label">Token spend this month</p>
-        <p class="value">$xx of $5,000</p>
-        <div class="token-track" role="img" aria-label="Token spend progress, placeholder"><span></span></div>
+      <!-- Signed-in account. The menu holds Sign out (and later Profile and Settings). -->
+      <div class="profile" id="profile" hidden>
+        <div class="profile-menu" id="profile-menu" role="menu" aria-label="Account" hidden>
+          <p class="profile-menu-email" id="profile-menu-email"></p>
+          <button type="button" class="profile-menu-item" role="menuitem" id="sign-out" data-action="sign-out">Sign out</button>
+        </div>
+        <button type="button" class="profile-btn" id="profile-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="profile-menu">
+          <span class="profile-avatar" id="profile-avatar" aria-hidden="true"></span>
+          <span class="profile-text"><b id="profile-name"></b><small id="profile-email"></small></span>
+          <svg class="profile-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg>
+        </button>
       </div>
+      <!-- Spend card hidden for now: budget isn't tracked yet. To bring it back, uncomment this
+           block (its styles are still in css/styles.css under .token-spend).
+      <div class="token-spend">
+        <p class="label">USD spend this month</p>
+        <p class="value">Not recorded</p>
+        <p class="label">$5,000 budget · uploads record tokens only</p>
+      </div>
+      -->
     </aside>
     <main class="main" id="view" tabindex="-1"></main>
   </div>
   <div class="modal-root" id="modal-root" hidden></div>
   <div class="toast-region" id="toasts" role="status" aria-live="polite"></div>
-  <input type="file" id="file-video" accept="video/mp4,video/quicktime,.mp4,.mov" hidden>
+  <input type="file" id="file-video" accept="video/mp4,.mp4,video/quicktime,.mov" hidden>
+  <input type="file" id="file-project" accept=".aep,.zip,application/zip" hidden>
 </body>
 </html>
