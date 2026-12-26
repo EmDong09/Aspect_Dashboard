@@ -299,7 +299,7 @@
   function view() {
     ensureLoaded();
     const id = ctx.state.route.id;
-    if (!S.loaded) return header('Storyboards') + '<p class="muted" role="status">Loading storyboards…</p>';
+    if (!S.loaded) return ctx.skeletonView ? ctx.skeletonView('storyboards') : header('Storyboards') + '<p class="muted" role="status">Loading storyboards…</p>';
     if (S.loadError) return header('Storyboards') + `<div class="empty"><b>Could not load storyboards</b>${esc(S.loadError)}<br><button type="button" class="link-btn" data-sb="retry">Try again</button></div>`;
     if (id === 'new') return viewNew();
     if (id) {
@@ -392,12 +392,14 @@
     document.addEventListener('submit', e => { if (e.target.id === 'sb-form') { e.preventDefault(); planWithAgent(); } });
   }
 
-  // Sidebar count. Loads the list in the background the first time; null until it has.
-  function count() {
-    if (!ctx || !ctx.state.authUser) return null;
+  // For Recent activity on the Overview: the loaded storyboards, newest first ([] until loaded).
+  function recent() {
+    if (!ctx || !ctx.state.authUser) return [];
     ensureLoaded();
-    return S.loaded && !S.loadError ? S.items.length : null;
+    if (!S.loaded || S.loadError) return [];
+    return S.items.map(item => ({ id: item.id, title: item.title, ms: Date.parse(item.createdAt) || 0,
+      shots: item.plan.shots.length, gaps: item.plan.shots.filter(s => s.gap).length }));
   }
 
-  window.ASPECT_STORYBOARDS = { init, view, count };
+  window.ASPECT_STORYBOARDS = { init, view, recent };
 })();

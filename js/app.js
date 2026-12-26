@@ -66,7 +66,8 @@
   }
   function todayIso() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function nowTime(at) { const d = at || new Date(); let h = d.getHours(); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + String(d.getMinutes()).padStart(2, '0') + ap; }
-  const skillLabel = run => run.skills.join(' + ');
+  const skillLabel = run => run.skills.join(' + '); // stored names, for the CSV
+  const skillLabelShown = run => run.skills.map(padSkillNumber).join(' + ');
   const activeRuns = () => state.runs.filter(r => !r.deleted);
   const deletedRuns = () => state.runs.filter(r => r.deleted);
   // Runs at level: how many runs share this exact skill set and level. Runs in
@@ -122,8 +123,8 @@
   function skillTagWithTip(name, uid) {
     const desc = skillDesc(name);
     const tipId = 'tip-' + uid + '-' + name.replace(/[^a-z0-9]/gi, '');
-    return `<span class="tip-wrap"><span class="tag tag-grey" tabindex="0" aria-describedby="${tipId}">${esc(name)}</span>` +
-      `<span class="tooltip" role="tooltip" id="${tipId}"><b>${esc(name)}</b><span>${esc(desc || 'No description yet')}</span></span></span>`;
+    return `<span class="tip-wrap"><span class="tag tag-grey" tabindex="0" aria-describedby="${tipId}">${esc(padSkillNumber(name))}</span>` +
+      `<span class="tooltip" role="tooltip" id="${tipId}"><b>${esc(padSkillNumber(name))}</b><span>${esc(desc || 'No description yet')}</span></span></span>`;
   }
 
   // Archive cards: the first skill, then "+N" for the rest (hover or focus lists them), so every card stays one line tall.
@@ -133,7 +134,7 @@
     const tipId = 'tip-' + uid + '-more';
     return skillTagWithTip(skills[0], uid) +
       `<span class="tip-wrap more-wrap"><span class="tag tag-grey tag-more" tabindex="0" aria-label="${rest.length} more skill${rest.length === 1 ? '' : 's'}" aria-describedby="${tipId}">+${rest.length}</span>` +
-      `<span class="tooltip" role="tooltip" id="${tipId}"><b>Also tested</b>${rest.map(n => `<span>${esc(n)}</span>`).join('')}</span></span>`;
+      `<span class="tooltip" role="tooltip" id="${tipId}"><b>Also tested</b>${rest.map(n => `<span>${esc(padSkillNumber(n))}</span>`).join('')}</span></span>`;
   }
 
   /* --------------------------------------------------------------- toasts */
@@ -265,7 +266,7 @@
   function singleMenu(path, options, current, keepOpen) {
     return options.map(o => `<button type="button" role="menuitemradio" aria-checked="${o === current}" class="menu-item ${o === current ? 'is-selected' : ''}" data-action="set" data-path="${path}" data-value="${esc(o)}"${keepOpen ? ' data-keep-open' : ''}>${esc(o)}</button>`).join('');
   }
-  const skillFilterLabel = list => 'Skill: ' + (list.length ? list.join(', ') : 'All');
+  const skillFilterLabel = list => 'Skill: ' + (list.length ? list.map(padSkillNumber).join(', ') : 'All');
   function skillsMultiMenu(scope) {
     const view = state[scope];
     const q = view.skillSearch.trim().toLowerCase();
@@ -273,7 +274,7 @@
     return `<label class="menu-search">${ic('search', 14)}<input id="${scope}-skill-search" data-bind="${scope}.skillSearch" data-live value="${esc(view.skillSearch)}" placeholder="Search skills" autocomplete="off" aria-label="Search skills"></label>
       <div class="menu-list">${names.length ? names.map(n => {
         const on = view.skills.includes(n);
-        return `<button type="button" role="menuitemcheckbox" aria-checked="${on}" class="menu-item ${on ? 'is-selected' : ''}" data-action="toggle-skill-filter" data-scope="${scope}" data-value="${esc(n)}"><span class="check">${on ? ic('check', 12) : ''}</span>${esc(n)}</button>`;
+        return `<button type="button" role="menuitemcheckbox" aria-checked="${on}" class="menu-item ${on ? 'is-selected' : ''}" data-action="toggle-skill-filter" data-scope="${scope}" data-value="${esc(n)}"><span class="check">${on ? ic('check', 12) : ''}</span>${esc(padSkillNumber(n))}</button>`;
       }).join('') : '<p class="menu-empty">No matching skills</p>'}</div>
       <div class="menu-divider"></div>
       <div class="menu-footer"><span>${view.skills.length} selected</span><button type="button" class="link-btn" data-action="clear-skill-filter" data-scope="${scope}">Clear</button></div>`;
@@ -299,7 +300,7 @@
   // Run table rows show the skill(s) under the test name (no version number).
   // href: where the run name links to (keyboard access to the run details card).
   function runRowCells(r, href) {
-    return `<td><div class="skill-cell"><b title="${esc(r.file)}">${href ? `<a class="row-link-inline" href="${href}">${esc(r.file)}</a>` : esc(r.file)}</b><small title="${esc(skillLabel(r))}">${esc(skillLabel(r))}</small></div></td>
+    return `<td><div class="skill-cell"><b title="${esc(r.file)}">${href ? `<a class="row-link-inline" href="${href}">${esc(r.file)}</a>` : esc(r.file)}</b><small title="${esc(skillLabelShown(r))}">${esc(skillLabelShown(r))}</small></div></td>
       <td>${levelTag(r.level)}</td>
       <td>${esc(r.runsAtLevel)}</td>
       <td>${completeIcon(r.complete)}</td>
@@ -345,12 +346,6 @@
     $('#profile-menu-email').textContent = email;
     $('#profile-avatar').textContent = name.split(' ').slice(0, 2).map(w => w[0]).join('');
     $('#profile-btn').setAttribute('aria-label', `Account: ${name}, ${email}`);
-    // Sidebar counts: videos in the archive, and storyboards once they've loaded.
-    const counts = { archive: activeRuns().length, storyboards: window.ASPECT_STORYBOARDS.count() };
-    document.querySelectorAll('[data-nav-count]').forEach(el => {
-      const n = counts[el.dataset.navCount];
-      el.textContent = n == null || n === 0 ? '' : String(n);
-    });
   }
   function setProfileMenu(open) {
     const menu = $('#profile-menu'), btn = $('#profile-btn');
@@ -438,9 +433,23 @@
         <div class="rq-axis rq-axis-left" aria-hidden="true">${qTicks.map(v => `<span style="top:${yQ(v).toFixed(2)}%">${v.toFixed(1)}</span>`).join('')}</div>
         <div class="rq-plot">
           ${qTicks.map(v => `<i class="rq-grid" style="top:${yQ(v).toFixed(2)}%"></i>`).join('')}
-          <div class="rq-bars">${buckets.map(b => `<div class="rq-col" title="${esc(b.title)}: ${b.count} run${b.count === 1 ? '' : 's'}${b.quality == null ? '' : ', avg quality ' + b.quality.toFixed(1)}"><span class="rq-bar" style="height:${(b.count / top * 100).toFixed(2)}%"></span></div>`).join('')}</div>
           ${pts.length > 1 ? `<svg class="rq-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${line}" vector-effect="non-scaling-stroke"/></svg>` : ''}
-          ${pts.map(p => `<i class="rq-dot" style="left:${p[0].toFixed(2)}%;top:${p[1].toFixed(2)}%"></i>`).join('')}
+          <div class="rq-bars">${buckets.map((b, i) => {
+            // Hover or keyboard focus shows a tooltip above the bar or the quality dot, whichever is higher.
+            const h = b.count / top * 100;
+            const dotTop = b.quality == null ? null : yQ(b.quality);
+            const tipTop = Math.min(100 - h, dotTop == null ? 100 : dotTop);
+            const runsText = `${b.count} run${b.count === 1 ? '' : 's'}`;
+            const qText = b.quality == null ? 'No quality score' : b.quality.toFixed(1) + ' / 5';
+            const edge = i < n * 0.15 ? ' is-left' : i >= n * 0.85 ? ' is-right' : '';
+            return `<div class="rq-col" tabindex="0" role="img" aria-label="${esc(b.title)}: ${runsText}, average quality ${esc(qText)}">
+              <span class="rq-bar" style="height:${h.toFixed(2)}%"></span>
+              ${dotTop == null ? '' : `<i class="rq-dot" style="top:${dotTop.toFixed(2)}%"></i>`}
+              <span class="rq-tip${edge}" aria-hidden="true" style="bottom:calc(${(100 - tipTop).toFixed(2)}% + 12px)"><b>${esc(b.title)}</b>
+                <span class="rq-tip-row"><i class="lg-bar"></i>Runs<em>${b.count}</em></span>
+                <span class="rq-tip-row"><i class="lg-line"></i>Avg quality<em>${b.quality == null ? '—' : b.quality.toFixed(1)}</em></span></span>
+            </div>`;
+          }).join('')}</div>
         </div>
         <div class="rq-axis rq-axis-right" aria-hidden="true">${countTicks.map(v => `<span style="top:${((top - v) / top * 100).toFixed(2)}%">${v}</span>`).join('')}</div>
         <div class="rq-xaxis" aria-hidden="true">${xLabels}</div>
@@ -453,6 +462,59 @@
       const w = total ? Math.round(count / total * 100) : 0;
       return `<div class="share-row"><span class="share-label" title="${esc(label)}">${esc(label)}</span><span class="share-track"><span style="width:${w}%${colorFor ? ';background:' + colorFor(label) : ''}"></span></span><span class="share-value">${valueFor(count, w)}</span></div>`;
     }).join('');
+  }
+
+  /* ------------------------------------------------------- recent activity */
+  // Uploads, deletions and storyboards, newest first. Who did each isn't recorded yet,
+  // so items say what happened without a name.
+  const ACTIVITY_SHOWN = 6;
+  function agoText(ms) {
+    const mins = Math.max(0, Math.round((Date.now() - ms) / 60000));
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return mins + 'm ago';
+    const hours = Math.round(mins / 60);
+    if (hours < 24) return hours + 'h ago';
+    const days = Math.round(hours / 24);
+    return days < 7 ? days + 'd ago' : new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+  function dayLabel(ms) {
+    const d = new Date(ms); d.setHours(0, 0, 0, 0);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const diff = Math.round((today - d) / 86400000);
+    return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  }
+  function activityItems() {
+    const items = [];
+    state.runs.forEach(r => {
+      const skills = r.skills.map(padSkillNumber).join(' + ');
+      if (r.uploadedMs) items.push({ ms: r.uploadedMs, icon: 'upload', href: r.deleted ? '#/deleted' : '#/runs/' + r.id,
+        html: `Uploaded <b>${esc(r.file)}</b>${r.best && !r.deleted ? ' ' + tag('Best', 'green') : ''}`,
+        sub: [skills, r.level, r.quality && 'Quality ' + r.quality].filter(Boolean).join(' · ') });
+      if (r.deleted && r.deletedMs) items.push({ ms: r.deletedMs, icon: 'trash', href: '#/deleted',
+        html: `Deleted <b>${esc(r.file)}</b>`, sub: `In Recently deleted for ${r.daysLeft} more day${r.daysLeft === 1 ? '' : 's'}` });
+    });
+    (window.ASPECT_STORYBOARDS.recent ? window.ASPECT_STORYBOARDS.recent() : []).forEach(sb => {
+      if (sb.ms) items.push({ ms: sb.ms, icon: 'layers', href: '#/storyboards/' + sb.id,
+        html: `Planned the storyboard <b>${esc(sb.title)}</b>`, sub: `${sb.shots} shot${sb.shots === 1 ? '' : 's'}${sb.gaps ? ` · ${sb.gaps} not covered by current skills` : ' · All covered by current skills'}` });
+    });
+    return items.sort((a, b) => b.ms - a.ms);
+  }
+  function recentActivity() {
+    const items = activityItems().slice(0, ACTIVITY_SHOWN);
+    let lastDay = '';
+    const list = items.map(it => {
+      const day = dayLabel(it.ms);
+      const head = day !== lastDay ? `<li class="act-day" aria-hidden="true">${esc(day)}</li>` : '';
+      lastDay = day;
+      return `${head}<li><a class="act-item" href="${it.href}"><span class="act-icon" aria-hidden="true">${ic(it.icon, 16)}</span>
+        <span class="act-text"><span class="act-title">${it.html}</span><small>${esc(it.sub)}</small></span>
+        <time datetime="${new Date(it.ms).toISOString()}" title="${esc(new Date(it.ms).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))}">${esc(agoText(it.ms))}</time></a></li>`;
+    }).join('');
+    return `<section class="card act-card" aria-labelledby="act-title">
+        <h2 class="card-title display-title" id="act-title">Recent activity</h2>
+        <p class="chart-sub">Uploads, deletions and storyboards from the team</p>
+        ${items.length ? `<ul class="act-list">${list}</ul>` : '<p class="muted act-empty">Nothing yet. Uploads and storyboards will show here.</p>'}
+      </section>`;
   }
 
   function viewOverview() {
@@ -506,6 +568,7 @@
           ${topSkills.length ? shareBars(topSkills, topMax, null, c => c) : '<p class="muted">No runs yet.</p>'}
         </section>
       </div>
+      ${recentActivity()}
       <section class="card table-card" aria-labelledby="recent-title">
         <div class="table-card-header"><h2 class="card-title display-title" id="recent-title">Most recent runs</h2><span class="spacer"></span>
           <a class="link-btn" href="#/runs">View all runs ${ic('arrow', 14)}</a></div>
@@ -815,7 +878,7 @@
   function uploadHeader(title) {
     return `<header class="page-header"><h1 class="page-title">${title}</h1><span class="spacer"></span>
       <div class="header-actions" style="width:auto">${stepper(state.upload.step)}<span class="v-divider"></span>
-        <button type="button" class="btn btn-secondary btn-sm btn-muted" data-action="up-cancel">${ic('x', 14)} Cancel</button></div></header>`;
+        <button type="button" class="btn btn-secondary btn-sm btn-muted" data-action="up-cancel" ${state.upload.saving ? 'disabled title="The run is uploading. Cancel is available again if it fails."' : ''}>${ic('x', 14)} Cancel</button></div></header>`;
   }
   const fmtDuration = sec => Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0');
   const fmtBytes = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
@@ -922,7 +985,7 @@
     const f = fidelityValue(u), q = qualityValue(u), tok = toNumber(u.tokens);
     const groups = [
       [
-        ['Skill(s)', u.skills.length ? u.skills : ''], // one line per skill
+        ['Skill(s)', u.skills.length ? u.skills.map(padSkillNumber) : ''], // one line per skill
         ['Level', u.level],
         ['Token cost', Number.isNaN(tok) ? '' : tok.toLocaleString('en-US') + ' tokens'],
         ['Prompt', u.prompt.trim() ? 'Uploaded' : ''],
@@ -961,7 +1024,7 @@
     const menu = `<div class="menu ms-menu" role="listbox" aria-multiselectable="true" aria-label="Skills">
       <div class="menu-list">${shown.map(n => {
         const on = u.skills.includes(n);
-        return `<button type="button" role="option" aria-selected="${on}" class="menu-item lg ${on ? 'is-selected' : ''}" data-action="up-toggle-skill" data-value="${esc(n)}"><span class="check">${on ? ic('check', 12) : ''}</span>${esc(n)}</button>`;
+        return `<button type="button" role="option" aria-selected="${on}" class="menu-item lg ${on ? 'is-selected' : ''}" data-action="up-toggle-skill" data-value="${esc(n)}"><span class="check">${on ? ic('check', 12) : ''}</span>${esc(padSkillNumber(n))}</button>`;
       }).join('') || '<p class="menu-empty">No matching skills</p>'}</div>
       <div class="menu-divider"></div>
       <button type="button" class="menu-item lg link-btn" style="font-size:15px" data-action="up-add-skill">${ic('plus', 14)} ${canAdd ? `Add “${esc(skillDisplayName(q))}”` : 'Add new skill'}</button></div>`;
@@ -997,7 +1060,7 @@
             <label class="field-label" for="up-skill-q">Skill(s) tested</label>
             <div class="dd-wrap">
               <div class="multiselect ${open ? 'is-open' : ''} ${err.skills ? 'is-invalid' : ''}" data-action="focus-skill-input">
-                ${u.skills.map(n => `<span class="chip">${esc(n)}<button type="button" data-action="up-remove-skill" data-value="${esc(n)}" aria-label="Remove ${esc(n)}">${ic('x', 12)}</button></span>`).join('')}
+                ${u.skills.map(n => `<span class="chip">${esc(padSkillNumber(n))}<button type="button" data-action="up-remove-skill" data-value="${esc(n)}" aria-label="Remove ${esc(padSkillNumber(n))}">${ic('x', 12)}</button></span>`).join('')}
                 <input id="up-skill-q" data-bind="upload.skillQuery" data-live value="${esc(u.skillQuery)}" placeholder="Search or add a skill…" autocomplete="off" role="combobox" aria-expanded="${open}" aria-autocomplete="list" ${err.skills ? 'aria-invalid="true"' : ''}>
               </div>
               ${open ? menu : ''}
@@ -1072,7 +1135,7 @@
       <section class="card result-card review-details" aria-labelledby="ri-title">
         <div class="bench-head"><h3 id="ri-title">Run details</h3></div>
         <dl class="info-grid info-grid-auto">
-          <dt>Skill(s)</dt><dd class="tag-row skill-fit" data-fit-skills>${u.skills.map(s => tag(s, 'grey')).join('')}<span class="tip-wrap more-wrap" hidden><span class="tag tag-grey tag-more" tabindex="0" aria-describedby="tip-rv-more"></span><span class="tooltip" role="tooltip" id="tip-rv-more"></span></span></dd>
+          <dt>Skill(s)</dt><dd class="tag-row skill-fit" data-fit-skills>${u.skills.map(s => tag(padSkillNumber(s), 'grey')).join('')}<span class="tip-wrap more-wrap" hidden><span class="tag tag-grey tag-more" tabindex="0" aria-describedby="tip-rv-more"></span><span class="tooltip" role="tooltip" id="tip-rv-more"></span></span></dd>
           <dt>Level</dt><dd>${levelTag(u.level)}</dd><dd></dd>
           <dt>Token cost</dt><dd>${tokensLabel(u)} tokens</dd><dd></dd>
           <dt>AE project</dt><dd class="file-name-cell" title="${esc(u.project ? u.project.name : '')}">${u.project ? esc(u.project.name) : '<span class="muted">None added</span>'}</dd><dd></dd>
@@ -1219,7 +1282,7 @@
         <button type="button" class="close-btn" data-action="close-modal" aria-label="Close">${ic('x', 20)}</button></div>
       <p class="muted">Uploaded ${fmtLong(r.date)} · ${esc(r.time)}</p>`;
     const meta = `<dl class="meta-grid">
-        <dt>Skills</dt><dd>${r.skills.map(s => tag(s, 'grey')).join('')}</dd>
+        <dt>Skills</dt><dd>${r.skills.map(s => tag(padSkillNumber(s), 'grey')).join('')}</dd>
         <dt>Level</dt><dd>${levelTag(r.level)}${r.best ? bestTag() : ''}</dd>
         <dt>Token cost</dt><dd>${esc(r.tokens)}${archive && r.tokens !== '—' ? ' tokens' : ''}${archive && r.cost && r.cost !== '—' ? ' · ' + esc(r.cost) : ''}</dd>
         <dt>AE project</dt><dd>${r.projectKey
@@ -1282,6 +1345,32 @@
 
   /* --------------------------------------------------------------- render */
 
+  /* ------------------------------------------------------ loading skeletons */
+  // Grey placeholder blocks in the shape of each page, shown while data loads, so the
+  // layout doesn't jump when it arrives. Screen readers hear one "Loading …" status instead.
+  const sk = (w, h = 12, extra = '') => `<span class="skel" style="width:${w};height:${h}px${extra}"></span>`;
+  const skTable = (cols, rows = 8) => `<section class="card table-card skel-table">
+      <div class="skel-thead">${cols.map(w => sk(w, 10)).join('')}</div>
+      ${Array.from({ length: rows }, (_, i) => `<div class="skel-row">${cols.map((w, c) => c === 0
+        ? `<span class="skel-stack" style="width:${w}">${sk(['62%', '48%', '70%', '55%'][i % 4], 12)}${sk(['38%', '30%', '44%', '34%'][i % 4], 10)}</span>`
+        : sk(w, 12)).join('')}</div>`).join('')}</section>`;
+  const skFilters = n => `<div class="filters">${sk('280px', 40, ';border-radius:10px')}${Array.from({ length: n }, () => sk('120px', 40, ';border-radius:10px')).join('')}</div>`;
+  function skeletonView(page) {
+    const title = `<header class="page-header"><h1 class="page-title">${TITLES[page] || ''}</h1></header>`;
+    const status = `<p class="visually-hidden" role="status">Loading ${esc((TITLES[page] || 'dashboard').toLowerCase())}…</p>`;
+    let body;
+    if (page === 'overview') body = `<div class="kpis">${[0, 1, 2].map(() => `<div class="card kpi">${sk('40%', 12)}${sk('55%', 30, ';margin:4px 0')}${sk('48%', 10)}</div>`).join('')}</div>
+        <div class="overview-charts"><section class="card chart-card skel-chart">${sk('30%', 16)}<div class="skel-bars">${[45, 70, 35, 80, 55, 65, 40, 75, 50, 60].map(h => `<span class="skel" style="height:${h}%"></span>`).join('')}</div></section>
+        <section class="card chart-card">${sk('45%', 16)}${[80, 55, 30].map(w => `<div class="skel-share">${sk('30%', 10)}${sk(w + '%', 8)}</div>`).join('')}${sk('50%', 16, ';margin-top:20px')}${[90, 70, 60, 45].map(w => `<div class="skel-share">${sk('30%', 10)}${sk(w + '%', 8)}</div>`).join('')}</section></div>
+        ${skTable(['26%', '9%', '9%', '8%', '8%', '8%', '10%', '9%', '8%'], 5)}`;
+    else if (page === 'archive' || page === 'deleted') body = `${skFilters(4)}<section class="video-grid">${Array.from({ length: 8 }, () => `<div class="vcard"><div class="vcard-thumb skel-thumb"></div><div class="vcard-body">${sk('70%', 14)}${sk('45%', 22, ';border-radius:999px')}</div></div>`).join('')}</section>`;
+    else if (page === 'skills') body = skTable(['34%', '14%', '14%', '14%', '14%'], 7);
+    else if (page === 'storyboards') body = skTable(['36%', '8%', '9%', '10%', '11%', '10%', '10%'], 3);
+    else if (page === 'upload') body = `<section class="card skel-form">${[0, 1, 2, 3].map(() => `${sk('22%', 12)}${sk('100%', 44, ';border-radius:10px;margin:8px 0 20px')}`).join('')}</section>`;
+    else body = `${skFilters(4)}${skTable(['26%', '9%', '9%', '8%', '8%', '8%', '10%', '9%', '8%'], 10)}`;
+    return `<div class="skel-page" aria-busy="true">${title}${status}${body}</div>`;
+  }
+
   const VIEWS = { overview: viewOverview, runs: viewRuns, upload: viewUpload, skills: viewSkills, archive: viewArchive, deleted: viewDeleted, storyboards: () => window.ASPECT_STORYBOARDS.view() };
   const TITLES = { overview: 'Overview', runs: 'All runs', upload: 'Upload test run', skills: 'Evaluating skills', archive: 'Video archive', deleted: 'Recently deleted', storyboards: 'Storyboards' };
   const NAV_FOR = { overview: 'overview', runs: 'overview', upload: 'upload', skills: 'skills', archive: 'archive', deleted: 'archive', storyboards: 'storyboards' };
@@ -1296,8 +1385,11 @@
     const view = $('#view');
     const app = $('#app');
     if (!state.authUser && state.authRestoring) { // signed in earlier in this tab: reload data, skip the sign-in card
-      app.classList.add('auth-gate');
-      view.innerHTML = '<section class="auth-shell"><p class="muted" role="status">Loading dashboard…</p></section>';
+      app.classList.remove('auth-gate');
+      view.innerHTML = skeletonView(state.route.page);
+      document.querySelectorAll('[data-nav]').forEach(a => {
+        if (a.dataset.nav === NAV_FOR[state.route.page]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      });
       return;
     }
     if (!state.authUser) {
@@ -1448,6 +1540,8 @@
         duration: row.duration_seconds == null ? '0:00' : fmtDuration(Number(row.duration_seconds)),
         date: uploaded.toISOString().slice(0, 10),
         time: nowTime(uploaded),
+        uploadedMs: uploaded.getTime(),
+        deletedMs: deletedAt ? deletedAt.getTime() : null,
         prompt: row.original_prompt,
         liked: row.liked_feedback || '',
         change: row.change_feedback || '',
@@ -1613,6 +1707,7 @@
     });
     r.deleted = deleted;
     r.daysLeft = deleted ? 30 : null;
+    r.deletedMs = deleted ? Date.parse(deletedAt) : null;
     recountRunsAtLevel();
     render();
   }
@@ -1866,7 +1961,7 @@
         editable: row.editable ? 'Yes' : 'No', quality: `${row.quality_score} / 5`, best: false,
         tokens: row.token_count == null ? '—' : Number(row.token_count).toLocaleString('en-US'), cost: '—',
         duration: row.duration_seconds == null ? '0:00' : fmtDuration(Number(row.duration_seconds)),
-        date: uploadedAt.toISOString().slice(0, 10), time: nowTime(uploadedAt), prompt: row.original_prompt,
+        date: uploadedAt.toISOString().slice(0, 10), time: nowTime(uploadedAt), uploadedMs: uploadedAt.getTime(), deletedMs: null, prompt: row.original_prompt,
         liked: row.liked_feedback || '', change: row.change_feedback || '', deleted: false, daysLeft: null, storageKey,
         projectKey: row.project_storage_key || null, projectName: row.project_file_name || null,
         videoUrl: await window.ASPECT_SUPABASE.signedVideoUrl(storageKey).catch(() => null)
@@ -2145,6 +2240,7 @@
       case 'up-complete': u.complete = val; u.touched.complete = true; delete u.errors.complete; render(); break;
       case 'up-editable': u.editable = val; u.touched.editable = true; delete u.errors.editable; render(); break;
       case 'up-cancel': {
+        if (u.saving) break; // leaving mid-upload could leave a half-saved run
         if (u.runId) { // the run (with its feedback) is already uploaded; only the Best pick is skipped
           askConfirm({ title: 'Leave without comparing?', body: 'Your test run and feedback are already uploaded. Best stays as it is for this skill and level.', ok: 'Leave', icon: 'x',
             fn: () => { state.confirm = null; finishUpload('Run uploaded'); } });
@@ -2156,7 +2252,7 @@
           ok: 'Discard', icon: 'x', fn: reset });
         break;
       }
-      case 'up-goto': u.step = Number(val); render(); window.scrollTo(0, 0); break;
+      case 'up-goto': if (u.saving) break; u.step = Number(val); render(); window.scrollTo(0, 0); break;
       case 'up-upload': uploadRun(); break;
       case 'up-pick': pickBest(val); break;
       case 'up-suggest':
@@ -2465,7 +2561,7 @@
     document.addEventListener(type, e => { const card = e.target.closest && e.target.closest('[data-real-player]'); if (card) syncRealPlayer(card); }, true));
 
   // Storyboards live in js/storyboards.js; these are the pieces of this file they reuse.
-  window.ASPECT_STORYBOARDS.init({ state, render, go, esc, ic, tag, toast, askConfirm, freshUpload, padSkillNumber });
+  window.ASPECT_STORYBOARDS.init({ state, render, go, esc, ic, tag, toast, askConfirm, freshUpload, padSkillNumber, skeletonView });
 
   window.addEventListener('hashchange', onRoute);
   window.addEventListener('resize', balanceSkillsTable);
